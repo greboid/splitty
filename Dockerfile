@@ -20,7 +20,7 @@ FROM ghcr.io/greboid/dockerbase/nonroot:1.20261105.0
 ENV DATABASE=/data/splitpayments.db
 VOLUME /data
 
-COPY --from=builder /app/main /usr/libexec/splitpayments.real
+COPY --from=builder /app/main /usr/libexec/secret-env/splitpayments
 COPY --from=secret-env /src/target/release/secret-env /splitpayments
 COPY secret-env.conf /etc/secret-env/splitpayments.conf
 CMD ["/splitpayments"]
