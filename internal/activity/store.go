@@ -3,6 +3,7 @@ package activity
 
 import (
 	"database/sql"
+	"slices"
 	"time"
 )
 
@@ -49,6 +50,13 @@ func (s *Store) ForGroup(groupID int64, limit int) ([]Entry, error) {
 	for i := range entries {
 		entries[i].GroupName = ""
 	}
+	return entries, err
+}
+
+// ForExpense returns an expense's history, oldest first.
+func (s *Store) ForExpense(expenseID int64) ([]Entry, error) {
+	entries, err := s.query(`WHERE a.expense_id = ?`, expenseID, 0, 100)
+	slices.Reverse(entries)
 	return entries, err
 }
 

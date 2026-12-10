@@ -48,14 +48,6 @@ type debtView struct {
 	SettleURL string
 }
 
-type expenseRow struct {
-	Expense    expense.Expense
-	PaidBy     string // comma-joined payer names
-	YourPaid   int64
-	YourOwed   int64
-	YourImpact int64 // paid - owed
-}
-
 type memberRow struct {
 	User    user.User
 	Net     int64 // member's net position in the group
@@ -70,9 +62,9 @@ type groupPage struct {
 	Group      Group
 	Members    []memberRow
 	Debts      []debtView
-	Expenses   []expenseRow
+	Receipt    Receipt
+	Current    int // members who haven't left
 	Pending    []auth.Invite
-	Activity   []activity.Entry
 	CanSettle  bool
 	Settle     SettleForm
 	TotalSpend int64
@@ -231,8 +223,7 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	page := groupPage{Common: h.common(r, u), Group: g}
-	page.TotalSpend = 0
+	page := groupPage{Common: h.common(r, u), Group: g, Current: len(isMember)}
 	for _, e := range expenses {
 		if !e.IsPayment {
 			page.TotalSpend += e.Total()
@@ -263,30 +254,11 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	for _, e := range expenses {
-		er := expenseRow{Expense: e}
-		var payerNames []string
-		for _, s := range e.Shares {
-			if s.Paid > 0 {
-				payerNames = append(payerNames, names[s.UserID])
-			}
-			if s.UserID == u.ID {
-				er.YourPaid = s.Paid
-				er.YourOwed = s.Owed
-			}
-		}
-		er.PaidBy = strings.Join(payerNames, ", ")
-		er.YourImpact = er.YourPaid - er.YourOwed
-		page.Expenses = append(page.Expenses, er)
-	}
+	page.Receipt = NewReceipt(expenses, names, u.ID, r.URL.Query().Has("all"))
 
 	page.Pending, err = h.Invites.PendingForGroup(g.ID)
 	if err != nil {
 		slog.Error("pending invites", "error", err)
-	}
-	page.Activity, err = h.Activity.ForGroup(g.ID, 30)
-	if err != nil {
-		slog.Error("group activity", "error", err)
 	}
 	page.CanSettle = len(page.Members) > 1
 	page.Settle = NewSettleForm(g.ID, u.ID, members, debts, r.URL.Query())

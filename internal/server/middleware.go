@@ -100,24 +100,28 @@ func (s *Server) needsSetup(next http.Handler) http.Handler {
 // blocking the page.
 func (s *Server) withNav(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if u := auth.UserFrom(r); u != nil {
+		if u := auth.UserFrom(r); u != nil && !strings.HasPrefix(r.URL.Path, "/static/") {
 			var nav render.Nav
 			groups, err := s.Groups.ForUser(u.ID)
 			if err != nil {
 				slog.Error("nav groups", "error", err)
 			}
+			groupNets, friendNets, err := s.Groups.Nets(u.ID)
+			if err != nil {
+				slog.Error("nav balances", "error", err)
+			}
 			for _, g := range groups {
 				if g.Archived {
 					continue
 				}
-				nav.Groups = append(nav.Groups, render.NavGroup{ID: g.ID, Name: g.Name})
+				nav.Groups = append(nav.Groups, render.NavGroup{ID: g.ID, Name: g.Name, Net: groupNets[g.ID]})
 			}
 			friends, err := s.Groups.Friends(u.ID)
 			if err != nil {
 				slog.Error("nav friends", "error", err)
 			}
 			for _, f := range friends {
-				nav.Friends = append(nav.Friends, render.NavFriend{ID: f.ID, Name: f.Name, IsGuest: f.IsGuest})
+				nav.Friends = append(nav.Friends, render.NavFriend{ID: f.ID, Name: f.Name, IsGuest: f.IsGuest, Net: friendNets[f.ID]})
 			}
 			r = r.WithContext(render.WithNav(r.Context(), nav))
 		}

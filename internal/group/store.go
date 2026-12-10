@@ -97,6 +97,39 @@ func (s *Store) Friends(userID int64) ([]user.User, error) {
 	return out, rows.Err()
 }
 
+// Nets returns the user's balance in each ledger they have expenses in: by
+// group id for groups, by the other person's id for direct ledgers.
+func (s *Store) Nets(userID int64) (groups, friends map[int64]int64, err error) {
+	rows, err := s.DB.Query(`
+		SELECT g.id, g.kind, COALESCE((SELECT o.user_id FROM memberships o
+		           WHERE o.group_id = g.id AND o.user_id != ? LIMIT 1), 0),
+		       SUM(es.paid - es.owed)
+		FROM groups g
+		JOIN memberships m ON m.group_id = g.id AND m.user_id = ?
+		JOIN expenses e ON e.group_id = g.id AND e.deleted_at IS NULL
+		JOIN expense_shares es ON es.expense_id = e.id AND es.user_id = ?
+		WHERE g.deleted_at IS NULL
+		GROUP BY g.id, g.kind`, userID, userID, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	groups, friends = map[int64]int64{}, map[int64]int64{}
+	for rows.Next() {
+		var id, other, net int64
+		var kind string
+		if err := rows.Scan(&id, &kind, &other, &net); err != nil {
+			return nil, nil, err
+		}
+		if kind == KindDirect {
+			friends[other] = net
+		} else {
+			groups[id] = net
+		}
+	}
+	return groups, friends, rows.Err()
+}
+
 // MemberIDs returns the member user ids of a group.
 func (s *Store) MemberIDs(groupID int64) ([]int64, error) {
 	rows, err := s.DB.Query(`SELECT user_id FROM memberships WHERE group_id = ? ORDER BY user_id`, groupID)

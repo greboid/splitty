@@ -3,13 +3,13 @@
 <div class="page-head">
   <div>
     <h1>Account</h1>
-    <p class="muted">{{.Email}}</p>
+    <p class="lede">{{.Email}}</p>
   </div>
 </div>
 
-<div class="grid-2">
-  <section class="card">
-    <div class="card-head"><h2>Name</h2></div>
+<div class="columns">
+  <section class="section">
+    <h2>Name</h2>
     {{if .NameError}}<p class="form-error">{{.NameError}}</p>{{end}}
     <form method="post" action="/account/name">
       <div class="field">
@@ -20,8 +20,8 @@
     </form>
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Password</h2></div>
+  <section class="section">
+    <h2>Password</h2>
     {{if .PasswordError}}<p class="form-error">{{.PasswordError}}</p>{{end}}
     <form method="post" action="/account/password">
       <input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>

@@ -116,3 +116,20 @@ func (e Expense) OwedBy(userID int64) int64 {
 	}
 	return 0
 }
+
+// PaymentTitle names a settle-up payment from one person's side, such as
+// "Carol paid you".
+func (e Expense) PaymentTitle(names map[int64]string, userID int64) string {
+	from, to := paymentParties(e)
+	return paymentTitle(names[from], names[to], from == userID, to == userID)
+}
+
+func paymentTitle(from, to string, fromYou, toYou bool) string {
+	if fromYou {
+		from = "You"
+	}
+	if toYou {
+		to = "you"
+	}
+	return from + " paid " + to
+}

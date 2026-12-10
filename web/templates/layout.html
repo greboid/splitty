@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{block "title" .}}Splitty{{end}} · Splitty</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f5f7">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12141a">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111a18">
 <link rel="icon" href="{{static "/favicon.svg"}}" type="image/svg+xml">
 <link rel="icon" href="{{static "/icons/favicon-32.png"}}" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="{{static "/icons/apple-touch-icon.png"}}">
@@ -14,6 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Splitty">
+<link rel="preload" href="/static/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{static "/css/app.css"}}">
 </head>
 <body>
@@ -21,7 +22,10 @@
 <div class="shell">
   {{template "_sidebar" .}}
   <div class="main-col">
-    <button type="button" class="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰<span class="visually-hidden">Menu</span></button>
+    <div class="topbar">
+      <button type="button" class="nav-toggle link-btn" aria-controls="sidebar" aria-expanded="false">Groups and friends</button>
+      {{if eq .Path "/"}}<a href="/account">{{.CurrentUser.Name}}</a>{{else}}<a href="/">Overview</a>{{end}}
+    </div>
     <main class="container">
     {{template "_flash" .}}
     {{block "content" .}}{{end}}

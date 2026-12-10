@@ -275,6 +275,55 @@ func (s *Store) ListForGroup(groupID int64) ([]Expense, error) {
 	return out, nil
 }
 
+// Recent is one line of the dashboard's recent list.
+type Recent struct {
+	ID        int64
+	Title     string
+	Ledger    string // the group, or the friend for a direct ledger
+	Date      string
+	IsPayment bool
+	Impact    int64 // what it did to the user's balance
+}
+
+// RecentForUser returns the newest expenses the user is part of, across all
+// their ledgers.
+func (s *Store) RecentForUser(userID int64, limit int) ([]Recent, error) {
+	rows, err := s.DB.Query(`
+		SELECT e.id, e.description, e.date, e.is_payment, es.paid, es.owed,
+		       CASE WHEN g.kind = 'direct' THEN COALESCE((
+		           SELECT u.name FROM memberships o JOIN users u ON u.id = o.user_id
+		           WHERE o.group_id = g.id AND o.user_id != ? LIMIT 1), '')
+		       ELSE g.name END,
+		       COALESCE((SELECT u.name FROM expense_shares o JOIN users u ON u.id = o.user_id
+		           WHERE o.expense_id = e.id AND o.user_id != ? LIMIT 1), '')
+		FROM expenses e
+		JOIN expense_shares es ON es.expense_id = e.id AND es.user_id = ?
+		JOIN memberships m ON m.group_id = e.group_id AND m.user_id = ?
+		JOIN groups g ON g.id = e.group_id
+		WHERE e.deleted_at IS NULL AND g.deleted_at IS NULL
+		ORDER BY e.date DESC, e.id DESC LIMIT ?`, userID, userID, userID, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Recent
+	for rows.Next() {
+		var r Recent
+		var paid, owed int64
+		var other string
+		if err := rows.Scan(&r.ID, &r.Title, &r.Date, &r.IsPayment, &paid, &owed, &r.Ledger, &other); err != nil {
+			return nil, err
+		}
+		r.Date = normalizeDate(r.Date)
+		r.Impact = paid - owed
+		if r.IsPayment {
+			r.Title = paymentTitle(other, other, paid > 0, paid == 0)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // BalancesRows yields flat share rows (paid/owed per user per expense) for
 // the balance engine, in one query.
 type BalanceRow struct {

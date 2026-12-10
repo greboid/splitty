@@ -87,6 +87,7 @@ type settingsPage struct {
 	Members   []settingsMember
 	YourNet   int64
 	CanDelete bool
+	Activity  []activity.Entry
 }
 
 func settingsURL(id int64) string { return groupURL(id) + "/settings" }
@@ -156,6 +157,10 @@ func (h *Handlers) SettingsPage(w http.ResponseWriter, r *http.Request) {
 			User: m, IsYou: m.ID == u.ID, Net: net[m.ID],
 			Link: LinkForm{GuestID: m.ID, GroupID: g.ID, Name: m.Name, Email: m.Email},
 		})
+	}
+	if page.Activity, err = h.Activity.ForGroup(g.ID, 30); err != nil {
+		h.dbError(w, "group activity", err)
+		return
 	}
 	h.Render.Render(w, http.StatusOK, "group-settings.html", page)
 }

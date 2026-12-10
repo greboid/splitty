@@ -1,128 +1,106 @@
 {{define "title"}}{{.Group.Name}}{{end}}
 {{define "content"}}
-<div class="page-head">
+<div class="page-head ledger-head">
   <div>
     <h1>{{.Group.Name}}{{if .Group.Archived}} <span class="tag">archived</span>{{end}}</h1>
-    <p class="muted">Debts are simplified · {{money .TotalSpend}} total{{if ne .TotalSpend 0}} spend{{end}}</p>
+    <p class="lede">{{.Current}} {{if eq .Current 1}}person{{else}}people{{end}}, {{money .TotalSpend}} spent</p>
   </div>
   <div class="page-actions">
-    {{if not .Group.Archived}}<a class="btn btn-primary" href="/groups/{{.Group.ID}}/expenses/new">Add expense</a>{{end}}
-    <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/export.csv">Export CSV</a>
+    <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/export.csv" download>Export</a>
     <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/settings">Settings</a>
+    {{if not .Group.Archived}}<div class="action-bar"><a class="btn btn-primary" href="/groups/{{.Group.ID}}/expenses/new">Add expense</a></div>{{end}}
   </div>
 </div>
 
 {{if .Group.Archived}}
-<div class="draft-banner">
+<div class="banner">
   <span>This group is archived, so new expenses can't be added.</span>
   <form method="post" action="/groups/{{.Group.ID}}/unarchive" class="inline-form">
-    <button type="submit" class="btn btn-primary btn-small">Unarchive</button>
+    <button type="submit" class="btn btn-ghost">Unarchive</button>
   </form>
 </div>
 {{else if .DraftID}}
-<div class="draft-banner">
+<div class="banner">
   <span>You have an unfinished expense in this group.</span>
-  <span class="draft-banner-actions">
-    <a class="btn btn-primary btn-small" href="/drafts/{{.DraftID}}">Resume draft</a>
+  <span class="banner-actions">
+    <a class="btn btn-ghost" href="/drafts/{{.DraftID}}">Resume draft</a>
     <form method="post" action="/drafts/{{.DraftID}}/discard" class="js-confirm inline-form"
           data-confirm="Discard the draft expense? Everything entered so far will be lost.">
-      <button type="submit" class="btn btn-ghost btn-small">Discard</button>
+      <button type="submit" class="btn btn-danger">Discard</button>
     </form>
   </span>
 </div>
 {{end}}
 
-<div class="grid-2">
-  <section class="card">
-    <div class="card-head"><h2>Balances</h2></div>
-    <ul class="list">
-      {{range .Members}}
-      <li class="list-row">
-        <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}{{if .Left}} <span class="tag">left</span>{{else if .User.IsGuest}} <span class="tag">guest</span>{{end}}</span>
-        <span class="list-amount {{if lt .Net 0}}negative{{else if gt .Net 0}}positive{{end}}">
-          {{if eq .Net 0}}settled up{{else if gt .Net 0}}gets {{money .Net}}{{else}}owes {{money (abs .Net)}}{{end}}
-        </span>
-      </li>
-      {{end}}
-    </ul>
-
-    {{if .Debts}}
-    <div class="subhead">
-      <h3>Suggested payments</h3>
-    </div>
-    <ul class="list">
-      {{range .Debts}}
-      <li class="list-row">
-        <span class="list-main">{{if .FromYou}}You owe {{.ToName}}{{else if .ToYou}}{{.FromName}} owes you{{else}}{{.FromName}} owes {{.ToName}}{{end}}</span>
-        <strong class="list-amount">{{money .Amount}}</strong>
-        <a class="btn btn-secondary btn-small" href="{{.SettleURL}}">Settle</a>
-      </li>
-      {{end}}
-    </ul>
-    {{end}}
-
-    {{if .CanSettle}}{{template "_settle" .Settle}}{{end}}
+<div class="ledger">
+  <section class="receipt-panel">
+    <article class="receipt">
+      <header class="receipt-head">
+        <h2><span class="wide-only">Your tab</span><span class="narrow-only">{{.Group.Name}}</span></h2>
+        <p class="receipt-sub">Effect on your balance</p>
+      </header>
+      {{template "_receipt" .Receipt}}
+    </article>
   </section>
 
-  <section class="card">
-    <div class="card-head">
+  <div class="ledger-side">
+    <section class="section">
+      <h2>To settle</h2>
+      {{if .Debts}}
+      <ul class="list">
+        {{range .Debts}}
+        <li class="list-row">
+          <span class="list-main">{{if .FromYou}}You owe {{.ToName}}{{else if .ToYou}}{{.FromName}} owes you{{else}}{{.FromName}} owes {{.ToName}}{{end}}</span>
+          <strong class="list-amount">{{money .Amount}}</strong>
+          <a class="btn btn-ghost" href="{{.SettleURL}}">Settle</a>
+        </li>
+        {{end}}
+      </ul>
+      {{else}}
+      <p class="muted">Everyone is settled up.</p>
+      {{end}}
+      {{if .CanSettle}}{{template "_settle" .Settle}}{{end}}
+    </section>
+
+    <section class="section">
       <h2>Members</h2>
-    </div>
-    <ul class="list">
-      {{range .Members}}
-      {{if not .Left}}
-      <li class="list-row">
-        <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}</span>
-        {{if not .IsYou}}{{if not .User.IsGuest}}<form method="post" action="/friends/{{.User.ID}}" class="inline-form"><button type="submit" class="btn btn-ghost btn-small" title="Expenses just between the two of you">Direct</button></form>{{end}}{{end}}
-      </li>
-      {{end}}
-      {{end}}
-    </ul>
-    {{if not .Group.IsDirect}}
-    <form method="post" action="/groups/{{.Group.ID}}/members" class="row-form">
-      <input type="text" name="identity" placeholder="Email or name" required aria-label="Email or name">
-      <button type="submit" class="btn btn-secondary">Add member</button>
-    </form>
-    <p class="hint">An email adds an existing account, or creates an invite link for you to send; anything else becomes a name-only guest.</p>
-    {{end}}
+      <ul class="list">
+        {{range .Members}}
+        <li class="list-row">
+          <span class="list-main">{{if .IsYou}}You{{else}}{{.User.Name}}{{end}}{{if .Left}} <span class="tag">left</span>{{else if .User.IsGuest}} <span class="tag">guest</span>{{end}}</span>
+          <span class="muted">{{if eq .Net 0}}settled up{{else if gt .Net 0}}gets {{money .Net}}{{else}}owes {{money (abs .Net)}}{{end}}</span>
+          {{if not (or .IsYou .Left .User.IsGuest)}}<form method="post" action="/friends/{{.User.ID}}" class="inline-form"><button type="submit" class="link-btn" title="Expenses just between the two of you">Direct</button></form>{{end}}
+        </li>
+        {{end}}
+      </ul>
+      <form method="post" action="/groups/{{.Group.ID}}/members" class="row-form">
+        <input type="text" name="identity" placeholder="Email or name" required aria-label="Email or name">
+        <button type="submit" class="btn btn-ghost">Add member</button>
+      </form>
+      <p class="hint">An email adds an existing account, or creates an invite link for you to send. Anything else becomes a name-only guest.</p>
+    </section>
 
     {{if .Pending}}
-    <div class="subhead"><h3>Pending invites</h3></div>
-    <ul class="list">
-      {{range .Pending}}
-      <li class="list-row invite-row">
-        <span class="list-col">
-          <span class="list-main">{{.Email}}</span>
-          <span class="list-sub">{{if .Expired}}expired{{else}}expires{{end}} {{dateFmt .ExpiresAt}}</span>
-        </span>
-        <form method="post" action="/groups/{{$.Group.ID}}/invites/{{.ID}}/renew" class="inline-form">
-          <button type="submit" class="btn btn-ghost btn-small" title="Replaces the previous link">New link</button>
-        </form>
-        <form method="post" action="/groups/{{$.Group.ID}}/invites/{{.ID}}/revoke" class="inline-form js-confirm" data-confirm="Revoke the invite for {{.Email}}? Their link will stop working.">
-          <button type="submit" class="btn btn-danger btn-small">Revoke</button>
-        </form>
-      </li>
-      {{end}}
-    </ul>
+    <section class="section">
+      <h2>Pending invites</h2>
+      <ul class="list">
+        {{range .Pending}}
+        <li class="list-row list-wrap">
+          <span class="list-col">
+            <span class="list-main">{{.Email}}</span>
+            <span class="list-sub">{{if .Expired}}expired{{else}}expires{{end}} {{dateFmt .ExpiresAt}}</span>
+          </span>
+          <form method="post" action="/groups/{{$.Group.ID}}/invites/{{.ID}}/renew" class="inline-form">
+            <button type="submit" class="btn btn-ghost" title="Replaces the previous link">New link</button>
+          </form>
+          <form method="post" action="/groups/{{$.Group.ID}}/invites/{{.ID}}/revoke" class="inline-form js-confirm" data-confirm="Revoke the invite for {{.Email}}? Their link will stop working.">
+            <button type="submit" class="btn btn-danger">Revoke</button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+    </section>
     {{end}}
-  </section>
+  </div>
 </div>
-
-<section class="card">
-  <div class="card-head"><h2>Expenses</h2></div>
-  {{if .Expenses}}
-  {{template "_expenses" .Expenses}}
-  {{else}}
-  <p class="muted">No expenses yet.</p>
-  {{end}}
-</section>
-
-<section class="card">
-  <div class="card-head"><h2>Recent activity</h2><a class="btn btn-ghost btn-small" href="/activity">All</a></div>
-  {{if .Activity}}
-  {{template "_activity" .Activity}}
-  {{else}}
-  <p class="muted">No activity yet.</p>
-  {{end}}
-</section>
 {{end}}

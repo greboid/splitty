@@ -1,11 +1,11 @@
 {{define "title"}}Invite{{end}}
 {{define "content"}}
-<div class="auth-card card">
+<div class="auth-card">
   <h1>Invite for {{.Invite.Email}}</h1>
 
   {{if .Invite.Accepted}}
     <p class="muted">This invite has already been used.</p>
-    <a class="btn btn-primary" href="/">Go to the dashboard</a>
+    <a class="btn btn-primary" href="/">Go to Splitty</a>
 
   {{else if .Invite.Expired}}
     <p class="form-error">This invite expired on {{dateFmt .Invite.ExpiresAt}}.

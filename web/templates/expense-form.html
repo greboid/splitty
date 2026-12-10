@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>{{if .Editing}}Edit expense{{else}}Add expense{{end}}</h1>
-    <p class="muted">{{.GroupName}}</p>
+    <p class="lede">{{.GroupName}}</p>
   </div>
   {{if .Drafting}}
   <form method="post" action="/drafts/{{.DraftID}}/clear" class="js-confirm"
@@ -16,7 +16,7 @@
 <form method="post" id="expense-form"
       action="{{if .Editing}}/expenses/{{.ExpenseID}}/edit{{else if .Drafting}}/drafts/{{.DraftID}}/submit{{end}}"
       {{if .Drafting}}data-autosave="/drafts/{{.DraftID}}"{{end}}
-      class="expense-form card">
+      class="expense-form page-narrow">
   {{if .Error}}<p class="form-error" id="form-error">{{.Error}}</p>{{end}}
 
   <div class="form-grid">
@@ -92,11 +92,11 @@
   <fieldset class="scan-section" id="scan-section"{{if .Drafting}} data-draft="{{.DraftID}}"{{end}}>
     <legend>Receipt</legend>
     <div class="scan-buttons">
-      <label class="btn btn-secondary">
+      <label class="btn btn-ghost">
         Upload photo
         <input type="file" accept="image/jpeg,image/png,image/webp" id="scan-upload" class="visually-hidden">
       </label>
-      <label class="btn btn-secondary">
+      <label class="btn btn-ghost">
         Take photo
         <input type="file" accept="image/*" capture="environment" id="scan-camera" class="visually-hidden">
       </label>

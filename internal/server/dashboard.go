@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/greboid/splitty/internal/activity"
 	"github.com/greboid/splitty/internal/auth"
 	"github.com/greboid/splitty/internal/balance"
+	"github.com/greboid/splitty/internal/expense"
 	"github.com/greboid/splitty/internal/group"
 	"github.com/greboid/splitty/internal/render"
 	"github.com/greboid/splitty/internal/user"
@@ -19,15 +19,14 @@ import (
 // All amounts are from the user's side: positive means they are owed.
 type dashboardPage struct {
 	render.Common
-	Empty    bool // nothing to show yet: no groups and no friends
-	Net      int64
-	YouOwe   int64
-	OwedYou  int64
-	People   []*personBalance
-	Groups   []groupBalance
-	AddTo    []addTarget
-	Drafts   []draftSummary
-	Activity []activity.Entry
+	Empty   bool // nothing to show yet: no groups and no friends
+	Net     int64
+	YouOwe  int64
+	OwedYou int64
+	People  []*personBalance
+	AddTo   []addTarget
+	Drafts  []draftSummary
+	Recent  []expense.Recent
 }
 
 // personBalance nets one person's debts across every ledger shared with them.
@@ -42,12 +41,6 @@ type ledgerBalance struct {
 	URL       string
 	SettleURL string
 	Net       int64
-}
-
-type groupBalance struct {
-	ID   int64
-	Name string
-	Net  int64
 }
 
 type addTarget struct {
@@ -79,10 +72,10 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 
 	// addLedger folds one ledger into the per-person balances, using the same
 	// simplified debts its own page suggests settling.
-	addLedger := func(groupID int64, label string, names map[int64]string) (int64, error) {
+	addLedger := func(groupID int64, label string, names map[int64]string) error {
 		rows, err := s.Expenses.BalanceRows(groupID)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		net := map[int64]int64{}
 		for _, br := range rows {
@@ -108,7 +101,7 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 				SettleURL: group.SettleURL(groupID, d), Net: amount,
 			})
 		}
-		return net[u.ID], nil
+		return nil
 	}
 
 	groups, err := s.Groups.ForUser(u.ID)
@@ -124,14 +117,12 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 		for _, m := range members {
 			names[m.ID] = m.Name
 		}
-		net, err := addLedger(g.ID, g.Name, names)
-		if err != nil {
+		if err := addLedger(g.ID, g.Name, names); err != nil {
 			return nil, err
 		}
 		if g.Archived {
 			continue // its balances still count above
 		}
-		page.Groups = append(page.Groups, groupBalance{ID: g.ID, Name: g.Name, Net: net})
 		page.AddTo = append(page.AddTo, addTarget{Name: g.Name, URL: newExpenseURL(g.ID)})
 	}
 
@@ -145,7 +136,7 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := addLedger(g.ID, "Direct", map[int64]string{f.ID: f.Name}); err != nil {
+		if err := addLedger(g.ID, "Between you", map[int64]string{f.ID: f.Name}); err != nil {
 			return nil, err
 		}
 		page.AddTo = append(page.AddTo, addTarget{Name: f.Name, URL: newExpenseURL(g.ID)})
@@ -168,7 +159,7 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 	if page.Drafts, err = s.draftSummaries(u.ID); err != nil {
 		return nil, err
 	}
-	page.Activity, err = s.Activity.ForUser(u.ID, 10)
+	page.Recent, err = s.Expenses.RecentForUser(u.ID, 8)
 	return page, err
 }
 

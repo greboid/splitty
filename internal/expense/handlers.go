@@ -607,7 +607,8 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	if _, ok := h.memberOr404(w, r, e.GroupID); !ok {
+	members, ok := h.memberOr404(w, r, e.GroupID)
+	if !ok {
 		return
 	}
 	people, err := h.Store.People(e.GroupID)
@@ -622,44 +623,70 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	}
 	groupName, _ := h.Store.GroupName(e.GroupID, u.ID)
 
-	type row struct {
-		Name string
-		Paid int64
-		Owed int64
-	}
-	var rows []row
-	for _, s := range e.Shares {
-		rows = append(rows, row{Name: names[s.UserID], Paid: s.Paid, Owed: s.Owed})
-	}
-	type itemRow struct {
-		Description string
-		Amount      int64
-		People      []string
-	}
-	var items []itemRow
-	for _, it := range e.Items {
-		ir := itemRow{Description: it.Description, Amount: it.Amount}
-		for _, a := range it.Assignees {
-			ir.People = append(ir.People, names[a])
-		}
-		items = append(items, ir)
-	}
+	names[u.ID] = "you"
 
-	h.Render.Render(w, http.StatusOK, "expense-detail.html", struct {
-		render.Common
-		Expense    Expense
-		GroupName  string
-		Rows       []row
-		Items      []itemRow
-		ReceiptURL string
-	}{
-		Common:     h.common(r, u),
-		Expense:    e,
-		GroupName:  groupName,
-		Rows:       rows,
-		Items:      items,
-		ReceiptURL: receiptURL(e.ReceiptFile),
-	})
+	page := detailPage{
+		Common: h.common(r, u), Expense: e, GroupName: groupName,
+		Title: e.Description, ReceiptURL: receiptURL(e.ReceiptFile),
+	}
+	if e.IsPayment {
+		page.Title = e.PaymentTitle(names, u.ID)
+	}
+	for _, s := range e.Shares {
+		row := detailShare{Name: names[s.UserID], Paid: s.Paid, Owed: s.Owed}
+		if s.UserID == u.ID {
+			page.Impact = s.Paid - s.Owed
+			page.Shares = slices.Insert(page.Shares, 0, row)
+		} else {
+			page.Shares = append(page.Shares, row)
+		}
+	}
+	for _, it := range e.Items {
+		page.Items = append(page.Items, detailItem{
+			Description: it.Description, Amount: it.Amount, People: assigneeNames(it.Assignees, members, names),
+		})
+	}
+	if page.History, err = h.Activity.ForExpense(e.ID); err != nil {
+		slog.Error("expense history", "error", err)
+	}
+	h.Render.Render(w, http.StatusOK, "expense-detail.html", page)
+}
+
+// detailPage shows an expense as a receipt from the viewer's side.
+type detailPage struct {
+	render.Common
+	Expense    Expense
+	Title      string
+	GroupName  string
+	Shares     []detailShare // the viewer's first
+	Items      []detailItem
+	Impact     int64 // what it did to the viewer's balance
+	ReceiptURL string
+	History    []activity.Entry
+}
+
+type detailShare struct {
+	Name string
+	Paid int64
+	Owed int64
+}
+
+type detailItem struct {
+	Description string
+	Amount      int64
+	People      string
+}
+
+func assigneeNames(ids []int64, members []user.User, names map[int64]string) string {
+	everyone := len(members) > 2 && !slices.ContainsFunc(members, func(m user.User) bool { return !slices.Contains(ids, m.ID) })
+	if everyone && len(ids) == len(members) {
+		return "everyone"
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = names[id]
+	}
+	return strings.Join(out, ", ")
 }
 
 func receiptURL(file string) string {

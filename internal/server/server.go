@@ -261,28 +261,7 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	type expenseRow struct {
-		Expense    expense.Expense
-		PaidBy     string
-		YourImpact int64
-	}
-	var rows []expenseRow
-	for _, e := range expenses {
-		row := expenseRow{Expense: e}
-		for _, sh := range e.Shares {
-			if sh.Paid > 0 {
-				if sh.UserID == u.ID {
-					row.PaidBy = "You"
-				} else {
-					row.PaidBy = friend.Name
-				}
-			}
-			if sh.UserID == u.ID {
-				row.YourImpact = sh.Paid - sh.Owed
-			}
-		}
-		rows = append(rows, row)
-	}
+	names := map[int64]string{u.ID: u.Name, friend.ID: friend.Name}
 
 	var invite *auth.Invite
 	if friend.IsGuest && friend.Email != "" {
@@ -303,7 +282,7 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		Settle   group.SettleForm
 		Link     group.LinkForm
 		Invite   *auth.Invite // the user's pending invite for this friend
-		Expenses []expenseRow
+		Receipt  group.Receipt
 		Activity []activity.Entry
 	}{
 		Common:  s.Render.CommonFrom(r, &render.User{Name: u.Name, IsGuest: u.IsGuest}),
@@ -315,7 +294,7 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 			balance.Simplify(bexp), r.URL.Query()),
 		Link:     group.LinkForm{GuestID: friend.ID, Name: friend.Name, Email: friend.Email},
 		Invite:   invite,
-		Expenses: rows,
+		Receipt:  group.NewReceipt(expenses, names, u.ID, r.URL.Query().Has("all")),
 		Activity: s.groupActivity(g.ID),
 	})
 }

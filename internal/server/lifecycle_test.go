@@ -271,7 +271,7 @@ func TestLinkGuestToAccount(t *testing.T) {
 	if got := a.nets(t, 1); !maps.Equal(got, want) {
 		t.Errorf("balances after re-saving %v, want %v", got, want)
 	}
-	if _, body := a.get(t, "/groups/1"); !strings.Contains(body, "linked the guest Dave to Bob") {
+	if _, body := a.get(t, "/groups/1/settings"); !strings.Contains(body, "linked the guest Dave to Bob") {
 		t.Error("link missing from the group's activity")
 	}
 }

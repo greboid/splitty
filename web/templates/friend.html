@@ -1,55 +1,65 @@
 {{define "title"}}{{.Friend.Name}}{{end}}
 {{define "content"}}
-<div class="page-head">
+<div class="page-head ledger-head">
   <div>
     <h1>{{.Friend.Name}}{{if .Friend.IsGuest}} <span class="tag">{{if .Friend.Email}}invited{{else}}guest{{end}}</span>{{end}}</h1>
-    <p class="muted">
-      {{if and (eq .YouOwe 0) (eq .OwesYou 0)}}You're all settled up{{else if .YouOwe}}You owe {{money .YouOwe}}{{else}}{{.Friend.Name}} owes you {{money .OwesYou}}{{end}}
+    <p class="lede">
+      {{if and (eq .YouOwe 0) (eq .OwesYou 0)}}You're all settled up{{else if .YouOwe}}You owe {{money .YouOwe}}{{else}}Owes you {{money .OwesYou}}{{end}}
     </p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-primary" href="/groups/{{.GroupID}}/expenses/new">Add expense</a>
-    <a class="btn btn-ghost" href="/groups/{{.GroupID}}/export.csv">Export CSV</a>
+    <a class="btn btn-ghost" href="/groups/{{.GroupID}}/export.csv" download>Export</a>
+    <div class="action-bar"><a class="btn btn-primary" href="/groups/{{.GroupID}}/expenses/new">Add expense</a></div>
   </div>
 </div>
 
-{{if and .Friend.IsGuest .Friend.Email}}
-<section class="card invite-row">
-  <span class="list-main">
-    {{if not .Invite}}{{.Friend.Name}} hasn't joined yet.
-    {{else if .Invite.Expired}}Your invite expired on {{dateFmt .Invite.ExpiresAt}}.
-    {{else}}Invited, but not joined yet. The link expires on {{dateFmt .Invite.ExpiresAt}}.{{end}}
-  </span>
-  <form method="post" action="/friends/{{.Friend.ID}}/invite" class="inline-form">
-    <button type="submit" class="btn btn-ghost btn-small"{{if .Invite}} title="Replaces the previous link"{{end}}>{{if .Invite}}New link{{else}}Create invite link{{end}}</button>
-  </form>
-  {{if .Invite}}
-  <form method="post" action="/friends/{{.Friend.ID}}/invite/revoke" class="inline-form js-confirm" data-confirm="Revoke the invite for {{.Friend.Email}}? Their link will stop working.">
-    <button type="submit" class="btn btn-danger btn-small">Revoke</button>
-  </form>
-  {{end}}
-</section>
-{{end}}
+<div class="ledger">
+  <section class="receipt-panel">
+    <article class="receipt">
+      <header class="receipt-head">
+        <h2><span class="wide-only">Your tab</span><span class="narrow-only">{{.Friend.Name}}</span></h2>
+        <p class="receipt-sub">Just the two of you</p>
+      </header>
+      {{template "_receipt" .Receipt}}
+    </article>
+  </section>
 
-<section class="card">{{template "_settle" .Settle}}</section>
+  <div class="ledger-side">
+    <section class="section">
+      <h2>Settle up</h2>
+      {{template "_settle" .Settle}}
+    </section>
 
-{{if .Friend.IsGuest}}<section class="card">{{template "_link_guest" .Link}}</section>{{end}}
+    {{if .Friend.IsGuest}}
+    <section class="section">
+      <h2>Account</h2>
+      {{if .Friend.Email}}
+      <p>
+        {{if not .Invite}}{{.Friend.Name}} hasn't joined yet.
+        {{else if .Invite.Expired}}Your invite expired on {{dateFmt .Invite.ExpiresAt}}.
+        {{else}}Invited, but not joined yet. The link expires on {{dateFmt .Invite.ExpiresAt}}.{{end}}
+      </p>
+      <div class="button-row">
+        <form method="post" action="/friends/{{.Friend.ID}}/invite" class="inline-form">
+          <button type="submit" class="btn btn-ghost"{{if .Invite}} title="Replaces the previous link"{{end}}>{{if .Invite}}New link{{else}}Create invite link{{end}}</button>
+        </form>
+        {{if .Invite}}
+        <form method="post" action="/friends/{{.Friend.ID}}/invite/revoke" class="inline-form js-confirm" data-confirm="Revoke the invite for {{.Friend.Email}}? Their link will stop working.">
+          <button type="submit" class="btn btn-danger">Revoke</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
+      {{template "_link_guest" .Link}}
+    </section>
+    {{end}}
 
-<section class="card">
-  <div class="card-head"><h2>Expenses</h2></div>
-  {{if .Expenses}}
-  {{template "_expenses" .Expenses}}
-  {{else}}
-  <p class="muted">No direct expenses with {{.Friend.Name}} yet.</p>
-  {{end}}
-</section>
-
-<section class="card">
-  <div class="card-head"><h2>Recent activity</h2></div>
-  {{if .Activity}}
-  {{template "_activity" .Activity}}
-  {{else}}
-  <p class="muted">No activity yet.</p>
-  {{end}}
-</section>
+    {{if .Activity}}
+    <section class="section">
+      <h2>Activity</h2>
+      {{template "_activity" .Activity}}
+    </section>
+    {{end}}
+  </div>
+</div>
 {{end}}

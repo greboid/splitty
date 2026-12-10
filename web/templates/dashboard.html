@@ -1,122 +1,123 @@
-{{define "title"}}Dashboard{{end}}
-
-{{define "_net"}}<span class="list-amount {{if lt . 0}}negative{{else if gt . 0}}positive{{end}}">{{if lt . 0}}you owe {{money (abs .)}}{{else if gt . 0}}owes you {{money .}}{{else}}even overall{{end}}</span>{{end}}
+{{define "title"}}Overview{{end}}
 
 {{define "content"}}
 <div class="page-head">
-  <h1>Dashboard</h1>
-  {{if eq (len .AddTo) 1}}
-  <a class="btn btn-primary" href="{{(index .AddTo 0).URL}}">Add expense</a>
-  {{else if .AddTo}}
-  <details class="menu">
-    <summary class="btn btn-primary">Add expense</summary>
-    <div class="menu-items">
-      <span class="menu-title">Add to…</span>
-      {{range .AddTo}}<a href="{{.URL}}">{{.Name}}</a>{{end}}
-    </div>
-  </details>
+  <div>
+    {{if .Empty}}
+    <h1>Welcome to Splitty</h1>
+    {{else if .People}}
+    <h1>{{if lt .Net 0}}You owe {{money (abs .Net)}}{{else if gt .Net 0}}You're owed {{money .Net}}{{else}}You're even overall{{end}}</h1>
+    <p class="lede">{{if and .YouOwe .OwedYou}}{{money .YouOwe}} to pay, {{money .OwedYou}} to collect{{else if .YouOwe}}Nothing to collect{{else}}Nothing to pay{{end}}</p>
+    {{else}}
+    <h1>You're all settled up</h1>
+    {{end}}
+  </div>
+  {{if .AddTo}}
+  <div class="action-bar">
+    {{if eq (len .AddTo) 1}}
+    <a class="btn btn-primary" href="{{(index .AddTo 0).URL}}">Add expense</a>
+    {{else}}
+    <details class="menu">
+      <summary class="btn btn-primary">Add expense</summary>
+      <div class="menu-items">
+        <span class="menu-title">Add to…</span>
+        {{range .AddTo}}<a href="{{.URL}}">{{.Name}}</a>{{end}}
+      </div>
+    </details>
+    {{end}}
+  </div>
   {{end}}
 </div>
 
 {{if .Empty}}
-<section class="card">
-  <h2>Get started</h2>
-  <p class="muted">Create a group for a household or a trip, or add one friend to track expenses with directly.</p>
-  <div class="grid-2">
+<p class="lede">Create a group for a household or a trip, or add one friend to track expenses with directly.</p>
+<div class="columns">
+  <section class="section">
+    <h2>Get started with a group</h2>
     <form method="post" action="/groups">
       <div class="field">
-        <label for="start-group">New group</label>
+        <label for="start-group">Group name</label>
         <input type="text" id="start-group" name="name" placeholder="Summer holiday" required>
       </div>
       <button type="submit" class="btn btn-primary">Create group</button>
     </form>
+  </section>
+  <section class="section">
+    <h2>Or with one friend</h2>
     <form method="post" action="/friends">
       <div class="field">
-        <label for="start-friend">New friend</label>
-        <input type="text" id="start-friend" name="identity" placeholder="Email or name" required>
+        <label for="start-friend">Email or name</label>
+        <input type="text" id="start-friend" name="identity" required>
       </div>
-      <button type="submit" class="btn btn-secondary">Add friend</button>
+      <button type="submit" class="btn btn-ghost">Add friend</button>
     </form>
-  </div>
-</section>
+  </section>
+</div>
 {{else}}
 
-<section class="stats" aria-label="Your balance">
-  <div class="stat stat-net">
-    <span class="stat-label">Overall</span>
-    <span class="stat-value {{if lt .Net 0}}negative{{else if gt .Net 0}}positive{{end}}">{{moneySigned .Net}}</span>
-    <span class="stat-note">{{if lt .Net 0}}you owe more than you're owed{{else if gt .Net 0}}you're owed more than you owe{{else if .People}}what you owe and are owed cancel out{{else}}all settled up{{end}}</span>
-  </div>
-  <div class="stat">
-    <span class="stat-label">You owe</span>
-    <span class="stat-value {{if .YouOwe}}negative{{end}}">{{money .YouOwe}}</span>
-  </div>
-  <div class="stat">
-    <span class="stat-label">You're owed</span>
-    <span class="stat-value {{if .OwedYou}}positive{{end}}">{{money .OwedYou}}</span>
-  </div>
-</section>
-
 {{range .Drafts}}
-<div class="draft-banner">
+<div class="banner">
   <span>Unfinished expense{{if .Description}} “{{.Description}}”{{end}} in {{.GroupName}}.</span>
-  <span class="draft-banner-actions">
-    <a class="btn btn-primary btn-small" href="/drafts/{{.ID}}">Resume</a>
-  </span>
+  <a class="btn btn-ghost" href="/drafts/{{.ID}}">Resume</a>
 </div>
 {{end}}
 
-<div class="grid-2">
-  <section class="card">
-    <div class="card-head"><h2>Balances</h2></div>
+<div class="columns">
+  <section class="section">
+    <h2>To settle</h2>
     {{if .People}}
     <ul class="list">
       {{range .People}}
-      {{$single := eq (len .Ledgers) 1}}
-      <li class="person">
-        <div class="person-head">
-          <span class="list-main">{{.Name}}</span>
-          {{template "_net" .Net}}
+      {{$name := .Name}}
+      {{if eq (len .Ledgers) 1}}
+      {{with index .Ledgers 0}}
+      <li class="list-row">
+        <div class="list-col"><span class="list-main">{{$name}}</span><a class="list-sub" href="{{.URL}}">{{.Name}}</a></div>
+        {{template "_owed" .Net}}
+        <a class="btn btn-ghost" href="{{.SettleURL}}">Settle</a>
+      </li>
+      {{end}}
+      {{else}}
+      <li class="list-group">
+        <div class="list-row">
+          <span class="list-main">{{$name}}</span>
+          {{template "_owed" .Net}}
         </div>
         {{range .Ledgers}}
-        <div class="person-ledger">
-          <a href="{{.URL}}">{{.Name}}</a>
-          {{if not $single}}{{template "_net" .Net}}{{end}}
-          <a class="btn btn-secondary btn-small" href="{{.SettleURL}}">Settle up</a>
+        <div class="list-row list-nested">
+          <a class="list-main" href="{{.URL}}">{{.Name}}</a>
+          {{template "_owed" .Net}}
+          <a class="btn btn-ghost" href="{{.SettleURL}}">Settle</a>
         </div>
         {{end}}
       </li>
       {{end}}
+      {{end}}
     </ul>
     {{else}}
-    <p class="muted">You're all settled up.</p>
+    <p class="muted">Nobody owes anybody anything.</p>
     {{end}}
   </section>
 
-  <section class="card">
-    <div class="card-head"><h2>Groups</h2><a class="btn btn-ghost btn-small" href="/groups">All</a></div>
-    {{if .Groups}}
+  <section class="section">
+    <h2>Recent</h2>
+    {{if .Recent}}
     <ul class="list">
-      {{range .Groups}}
-      <li class="list-row">
-        <a class="list-main" href="/groups/{{.ID}}">{{.Name}}</a>
-        <span class="list-amount {{if lt .Net 0}}negative{{else if gt .Net 0}}positive{{end}}">{{if lt .Net 0}}you owe {{money (abs .Net)}}{{else if gt .Net 0}}you're owed {{money .Net}}{{else}}settled up{{end}}</span>
+      {{range .Recent}}
+      <li>
+        <a class="list-row" href="/expenses/{{.ID}}">
+          <span class="list-col"><span class="list-main">{{.Title}}</span><span class="list-sub">{{.Ledger}}, {{dayMonth .Date}}</span></span>
+          {{if .IsPayment}}<span class="list-amount">{{money (abs .Impact)}}</span>
+          {{else}}<span class="list-amount {{template "_sign" .Impact}}">{{moneySigned .Impact}}</span>{{end}}
+        </a>
       </li>
       {{end}}
     </ul>
     {{else}}
-    <p class="muted">You're not in any groups yet.</p>
+    <p class="muted">Nothing has happened yet.</p>
     {{end}}
+    <p class="list-foot"><a href="/activity">All activity</a></p>
   </section>
 </div>
-
-<section class="card">
-  <div class="card-head"><h2>Recent activity</h2><a class="btn btn-ghost btn-small" href="/activity">All</a></div>
-  {{if .Activity}}
-  {{template "_activity" .Activity}}
-  {{else}}
-  <p class="muted">Nothing has happened yet.</p>
-  {{end}}
-</section>
 {{end}}
 {{end}}

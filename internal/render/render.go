@@ -26,12 +26,14 @@ import (
 type NavGroup struct {
 	ID   int64
 	Name string
+	Net  int64 // the user's balance; positive means they are owed
 }
 
 type NavFriend struct {
 	ID      int64
 	Name    string
 	IsGuest bool
+	Net     int64
 }
 
 // Nav carries the sidebar lists for one request.
@@ -98,12 +100,21 @@ func New(fsys fs.FS, currency, symbol string, scanEnabled bool, assetVersion, ve
 			}
 			return format(v, symbol)
 		},
+		// signed is for columns of figures, which leave the currency out.
+		"signed": func(v int64) string {
+			if v > 0 {
+				return "+" + format(v, "")
+			}
+			return format(v, "")
+		},
+		"amount":    func(v int64) string { return format(v, "") },
 		"abs":       func(v int64) int64 { return max(v, -v) },
 		"list":      func(items ...string) []string { return items },
 		"join":      strings.Join,
 		"hasPrefix": strings.HasPrefix,
 		"title":     capitalize,
 		"dateFmt":   formatDate,
+		"dayMonth":  formatDay,
 		"datetime":  formatDateTime,
 		"static": func(p string) string {
 			if assetVersion == "" {
@@ -202,7 +213,7 @@ func baseURL(r *http.Request) string {
 func format(v int64, symbol string) string {
 	sign := ""
 	if v < 0 {
-		sign = "-"
+		sign = "−"
 		v = -v
 	}
 	return fmt.Sprintf("%s%s%d.%02d", sign, symbol, v/100, v%100)
@@ -252,6 +263,18 @@ func formatDate(v any) string {
 		return t.Format("2 Jan 2006")
 	}
 	return fmt.Sprint(v)
+}
+
+// formatDay leaves the year out when it is the current one.
+func formatDay(date string) string {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	if d.Year() == time.Now().Year() {
+		return d.Format("2 Jan")
+	}
+	return d.Format("2 Jan 2006")
 }
 
 func formatDateTime(v any) string {

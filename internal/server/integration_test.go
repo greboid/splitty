@@ -320,7 +320,7 @@ func TestGroupExpenseSimplifySettle(t *testing.T) {
 	// Payments are always simplified; settle the single suggested debt.
 	a.postOK(t, "/groups/1/settings", "name=Flat")
 	_, grpBody := a.get(t, "/groups/1")
-	if !strings.Contains(grpBody, "Suggested payments") {
+	if !strings.Contains(grpBody, "Carol owes you") {
 		t.Error("group page should show suggested payments")
 	}
 	if !strings.Contains(grpBody, "Pizza night") {
@@ -330,7 +330,7 @@ func TestGroupExpenseSimplifySettle(t *testing.T) {
 	// A payment expense reverses part of Bob's position: Bob pays Alice 10.
 	a.postOK(t, "/groups/1/settle", "from=2&to=1&amount=10.00")
 	_, grpBody = a.get(t, "/groups/1")
-	if !strings.Contains(grpBody, "Payment from Bob to Alice") {
+	if !strings.Contains(grpBody, "Bob paid you") {
 		t.Error("payment should appear in the expense list")
 	}
 
@@ -373,7 +373,7 @@ func TestSettleRejectsSelfPayment(t *testing.T) {
 
 	// The rejected payment must not have been recorded.
 	_, body := a.get(t, "/groups/1")
-	if strings.Contains(body, "Payment from") {
+	if strings.Contains(body, "receipt-line") {
 		t.Error("self payment should not be recorded")
 	}
 }
@@ -403,10 +403,7 @@ func TestSelfAllocationNetsToZero(t *testing.T) {
 			}, "&"))
 
 			_, body := a.get(t, "/groups/1")
-			if n := strings.Count(body, "settled up"); n != 2 {
-				t.Errorf("self-allocated expense moved balances (%d members settled up):\n%s", n, body)
-			}
-			if strings.Contains(body, "Suggested payments") || strings.Contains(body, "owes £") || strings.Contains(body, "gets £") {
+			if !strings.Contains(body, "Everyone is settled up") || strings.Contains(body, "owes £") || strings.Contains(body, "gets £") {
 				t.Errorf("self-allocated expense should not create debts:\n%s", body)
 			}
 		})
@@ -428,7 +425,7 @@ func TestEditPaymentRoundTrip(t *testing.T) {
 	a.postOK(t, draft+"/submit", "description=Dinner&date=2026-09-05&split_mode=even&payer_id_0=1&payer_amount_0=30.00&participant_1=on&participant_2=on")
 	a.postOK(t, "/groups/1/settle", "from=2&to=1&amount=15.00")
 	_, body := a.get(t, "/groups/1")
-	if n := strings.Count(body, "settled up"); n != 2 {
+	if !strings.Contains(body, "Everyone is settled up") {
 		t.Fatalf("setup left balances unsettled:\n%s", body)
 	}
 
@@ -451,7 +448,7 @@ func TestEditPaymentRoundTrip(t *testing.T) {
 
 	// The ledger is unchanged.
 	_, body = a.get(t, "/groups/1")
-	if n := strings.Count(body, "settled up"); n != 2 {
+	if !strings.Contains(body, "Everyone is settled up") {
 		t.Errorf("editing the payment moved the balances:\n%s", body)
 	}
 
@@ -492,7 +489,7 @@ func TestEditPaymentRejectsSplitShape(t *testing.T) {
 		t.Fatalf("split-shape payment edit: %d, want 422", resp.StatusCode)
 	}
 	_, body := a.get(t, "/groups/1")
-	if n := strings.Count(body, "settled up"); n != 2 {
+	if !strings.Contains(body, "Everyone is settled up") {
 		t.Errorf("rejected edit changed the balances:\n%s", body)
 	}
 }
@@ -1046,7 +1043,7 @@ func TestEditPercentExpenseRoundTrip(t *testing.T) {
 	a.postOK(t, "/expenses/1/edit",
 		"description=Gas&date=2026-09-01&split_mode=exact&payer_id_0=1&payer_amount_0=100.00&exact_1=33.33&exact_2=66.67")
 	_, detail := a.get(t, "/expenses/1")
-	if !strings.Contains(detail, "£33.33") || !strings.Contains(detail, "£66.67") {
+	if !strings.Contains(detail, ">33.33<") || !strings.Contains(detail, ">66.67<") {
 		t.Errorf("edited expense lost its split:\n%s", detail)
 	}
 }
@@ -1228,10 +1225,11 @@ func TestDashboardBalances(t *testing.T) {
 	// Alice owes Bob 10 directly.
 	_, body := a.get(t, "/")
 	for _, want := range []string{
-		"&#43;£8.00", "owes you £8.00", "owes you £18.00", "you owe £10.00",
+		"You're owed £8.00", ">£8.00<", ">£18.00<", ">£10.00<",
 		"/groups/1?settle-from=2&amp;settle-to=1#settle",
 		"/groups/2?settle-from=1&amp;settle-to=2#settle",
-		"/groups/1/expenses/new", "Recent activity",
+		"/groups/1/expenses/new", `href="/activity"`,
+		`positive">&#43;£18.00<`, `negative">−£10.00<`, // the sidebar
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard missing %q", want)
@@ -1457,5 +1455,30 @@ func TestPasswordReset(t *testing.T) {
 	a.postOK(t, "/account/password", "current=resetpassword&password=password123")
 	if code, _ := a.get(t, pending); code != http.StatusGone {
 		t.Errorf("link after a password change: %d, want 410", code)
+	}
+}
+
+func TestExpensePageIsFromTheViewersSide(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, "/groups/1/members", "identity=Bob")
+	a.postOK(t, "/groups/1/members", "identity=Carol")
+	a.postOK(t, a.openDraft(t, 1)+"/submit", "description=Shop&date=2026-12-01&split_mode=itemized&payer_id_0=1&payer_amount_0=12"+
+		"&item_desc_0=Bread&item_amount_0=9&item_people_0=all&item_desc_1=Wine&item_amount_1=3&item_people_1=1&item_people_1=2")
+	a.postOK(t, "/groups/1/settle", "from=2&to=3&amount=1")
+
+	_, body := a.get(t, "/expenses/1")
+	for _, want := range []string{"Paid by you", "everyone", "you, Bob", "Your share", "You get back", "£7.50", "History", "Alice added"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("expense page missing %q", want)
+		}
+	}
+	if _, body = a.get(t, "/expenses/2"); !strings.Contains(body, "Bob paid Carol") || !strings.Contains(body, "Received by Carol") {
+		t.Error("payment between others is mislabelled")
+	}
+	// The dashboard lists only what involves the viewer.
+	if _, body = a.get(t, "/"); !strings.Contains(body, "Shop") || strings.Contains(body, "/expenses/2") {
+		t.Error("dashboard's recent list is wrong")
 	}
 }

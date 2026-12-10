@@ -4,7 +4,7 @@
   <h1>Groups</h1>
 </div>
 
-<section class="card">
+<section class="section page-narrow">
   {{if .Groups}}
   {{template "_group_rows" .Groups}}
   {{else}}
@@ -12,13 +12,13 @@
   {{end}}
   <form method="post" action="/groups" class="row-form">
     <input type="text" name="name" placeholder="New group name" required aria-label="New group name">
-    <button type="submit" class="btn btn-primary">Create group</button>
+    <button type="submit" class="btn btn-ghost">Create group</button>
   </form>
 </section>
 
 {{if .Archived}}
-<section class="card">
-  <div class="card-head"><h2>Archived</h2></div>
+<section class="section page-narrow">
+  <h2>Archived</h2>
   {{template "_group_rows" .Archived}}
 </section>
 {{end}}

@@ -3,11 +3,11 @@
 <div class="page-head">
   <div>
     <h1>Edit payment</h1>
-    <p class="muted">{{.GroupName}}</p>
+    <p class="lede">{{.GroupName}}</p>
   </div>
 </div>
 
-<form method="post" action="/expenses/{{.ExpenseID}}/edit" class="card">
+<form method="post" action="/expenses/{{.ExpenseID}}/edit" class="page-narrow">
   {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
   {{template "_payment_parties" .}}
   <div class="field">

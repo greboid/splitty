@@ -3,14 +3,14 @@
 <div class="page-head">
   <div>
     <h1>Settings</h1>
-    <p class="muted">{{.Group.Name}}</p>
+    <p class="lede">{{.Group.Name}}</p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-ghost" href="/groups/{{.Group.ID}}">← Back to group</a>
+    <a class="btn btn-ghost" href="/groups/{{.Group.ID}}">Back to group</a>
   </div>
 </div>
 
-<section class="card">
+<section class="section page-narrow">
   <form method="post" action="/groups/{{.Group.ID}}/settings">
     <div class="field">
       <label for="group-name">Group name</label>
@@ -20,18 +20,18 @@
   </form>
 </section>
 
-<section class="card">
-  <div class="card-head"><h2>Members</h2></div>
+<section class="section page-narrow">
+  <h2>Members</h2>
   <ul class="list">
     {{range .Members}}
-    <li class="member">
-      <div class="person-head">
+    <li class="list-group">
+      <div class="list-row">
         <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}{{if .User.IsGuest}} <span class="tag">{{if .User.Email}}invited{{else}}guest{{end}}</span>{{end}}</span>
         {{if ne .Net 0}}
         <span class="list-amount {{if lt .Net 0}}negative{{else}}positive{{end}}">{{if lt .Net 0}}owes {{money (abs .Net)}}{{else}}gets {{money .Net}}{{end}}</span>
         {{else if not .IsYou}}
         <form method="post" action="/groups/{{$.Group.ID}}/members/{{.User.ID}}/remove" class="inline-form js-confirm" data-confirm="Remove {{.User.Name}} from {{$.Group.Name}}? Their past expenses stay.">
-          <button type="submit" class="btn btn-danger btn-small">Remove</button>
+          <button type="submit" class="btn btn-danger">Remove</button>
         </form>
         {{end}}
       </div>
@@ -42,7 +42,7 @@
   <p class="hint">People can be removed once their balance here is settled.</p>
 </section>
 
-<section class="card">
+<section class="section page-narrow">
   <div class="setting">
     <div>
       <h2>{{if .Group.Archived}}Unarchive{{else}}Archive{{end}}</h2>
@@ -78,4 +78,11 @@
     {{end}}
   </div>
 </section>
+
+{{if .Activity}}
+<section class="section page-narrow">
+  <h2>Activity</h2>
+  {{template "_activity" .Activity}}
+</section>
+{{end}}
 {{end}}
