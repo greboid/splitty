@@ -13,7 +13,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/greboid/splitty/internal/render"
 	"github.com/greboid/splitty/internal/user"
@@ -37,11 +39,18 @@ type Handlers struct {
 	Groups   GroupSource
 	Activity ActivitySink
 	Render   *render.Renderer
+
+	logins loginLimiter
 }
 
 // safeRedirect allows only same-site paths for post-login redirects.
 func safeRedirect(next string) string {
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+	// Browsers treat a backslash as a slash, so "/\host" leaves the site.
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
+		return "/"
+	}
+	// Parsing also rejects control characters, which browsers strip.
+	if u, err := url.Parse(next); err != nil || u.IsAbs() || u.Host != "" {
 		return "/"
 	}
 	return next
@@ -132,11 +141,20 @@ func (h *Handlers) loginPost(w http.ResponseWriter, r *http.Request) {
 	password := r.PostFormValue("password")
 	next := safeRedirect(r.PostFormValue("next"))
 
-	fail := func() {
-		h.Render.Render(w, http.StatusUnprocessableEntity, "login.html", loginData{
-			Common: h.Render.CommonFrom(r, nil), Next: next,
-			Error: "No account matches that email and password.",
+	renderError := func(status int, msg string) {
+		h.Render.Render(w, status, "login.html", loginData{
+			Common: h.Render.CommonFrom(r, nil), Next: next, Error: msg,
 		})
+	}
+	client := clientKey(r)
+	if wait, ok := h.logins.reserve(client, time.Now()); !ok {
+		slog.Warn("login rate limited", "client", client)
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		renderError(http.StatusTooManyRequests, "Too many failed logins. Please try again in a few minutes.")
+		return
+	}
+	fail := func() {
+		renderError(http.StatusUnprocessableEntity, "No account matches that email and password.")
 	}
 	u, err := h.Users.ByEmail(email)
 	if errors.Is(err, user.ErrNotFound) {
@@ -144,6 +162,7 @@ func (h *Handlers) loginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		h.logins.release(client)
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
@@ -151,6 +170,7 @@ func (h *Handlers) loginPost(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
+	h.logins.release(client)
 	if err := h.Sessions.Login(w, u.ID); err != nil {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return

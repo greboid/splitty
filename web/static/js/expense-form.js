@@ -86,8 +86,9 @@ function init(payload) {
         if (!dirty) setDraftStatus('Draft saved');
       }
     } catch {
-      // Stay dirty: the next edit retries, and the pagehide flush below
-      // makes one last attempt when the tab goes away.
+      // Stay dirty: the next edit retries, as do the online and pagehide
+      // handlers below.
+      dirty = true;
       setDraftStatus('Not saved — check your connection');
     }
     flushing = false;
@@ -103,7 +104,7 @@ function init(payload) {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: formBody(),
       keepalive: true,
-    }).catch(() => {});
+    }).then((res) => { if (!res.ok) dirty = true; }, () => { dirty = true; });
   }
   window.addEventListener('pagehide', flushNow);
   document.addEventListener('visibilitychange', () => {
@@ -220,13 +221,11 @@ function init(payload) {
       case 'percent': {
         let sum = 0;
         for (const v of state.percent.values()) {
-          const p = Number(v);
-          if (v === '' || Number.isNaN(p) || p < 0 || !/^\d*(?:\.\d{1,2})?$/.test(v.trim())) {
-            return 'Percentages must be numbers like 33.33.';
-          }
+          const p = v.trim() === '' ? 0 : parseAmount(v); // hundredths of a percent
+          if (p === null) return 'Percentages must be numbers like 33.33.';
           sum += p;
         }
-        if (Math.abs(sum - 100) > 0.001) return `Percentages add up to ${round2(sum)}%, not 100%.`;
+        if (sum !== 10000) return `Percentages add up to ${sum / 100}%, not 100%.`;
         return '';
       }
       case 'shares': {
@@ -271,8 +270,8 @@ function init(payload) {
       }
       case 'percent': {
         let sum = 0;
-        for (const v of state.percent.values()) sum += Number(v) || 0;
-        const rem = round2(100 - sum);
+        for (const v of state.percent.values()) sum += parseAmount(v) || 0;
+        const rem = (10000 - sum) / 100;
         return remainingPiece(rem, 0, true);
       }
       case 'shares': {
@@ -308,7 +307,7 @@ function init(payload) {
       if (Math.abs(rem) < 0.001) {
         return '<span class="remaining-ok">remaining: 0%</span>';
       }
-      return `<span class="remaining-bad">remaining: ${round2(rem)}%</span>`;
+      return `<span class="remaining-bad">remaining: ${rem}%</span>`;
     }
     if (tot <= 0) {
       return '<span class="remaining-bad">no amount paid yet</span>';
@@ -353,7 +352,7 @@ function init(payload) {
 
   function payersFieldset() {
     const fs = el('fieldset');
-    fs.append(el('legend', 'Paid by'));
+    fs.append(el('legend', null, 'Paid by'));
     state.payers.forEach((payer, i) => {
       const row = el('div', 'payer-row');
       const select = document.createElement('select');
@@ -588,8 +587,4 @@ function escapeHTML(s) {
   return s.replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
-}
-
-function round2(v) {
-  return Math.round(v * 100) / 100;
 }

@@ -3,6 +3,7 @@ package expense
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/greboid/splitty/internal/money"
@@ -110,7 +111,9 @@ func (in *SplitInput) ComputeOwed() (map[int64]int64, error) {
 		ids := make([]int64, 0, len(in.Percent))
 		weights := make([]int64, 0, len(in.Percent))
 		var sum int64
-		for uid, bp := range in.Percent {
+		// Sorted, so that tied remainders always land on the same person.
+		for _, uid := range slices.Sorted(maps.Keys(in.Percent)) {
+			bp := in.Percent[uid]
 			if !in.isMember(uid) {
 				return nil, errf("a participant is not a member of this group")
 			}
@@ -137,7 +140,8 @@ func (in *SplitInput) ComputeOwed() (map[int64]int64, error) {
 		owed := map[int64]int64{}
 		ids := make([]int64, 0, len(in.SharesWeight))
 		weights := make([]int64, 0, len(in.SharesWeight))
-		for uid, w := range in.SharesWeight {
+		for _, uid := range slices.Sorted(maps.Keys(in.SharesWeight)) {
+			w := in.SharesWeight[uid]
 			if !in.isMember(uid) {
 				return nil, errf("a participant is not a member of this group")
 			}

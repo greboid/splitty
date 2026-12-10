@@ -154,10 +154,15 @@ func (s *Store) MemberList(groupID int64) ([]user.User, error) {
 	return out, rows.Err()
 }
 
-// GroupName fetches just the group's name for headings.
-func (s *Store) GroupName(groupID int64) (string, error) {
+// GroupName fetches just the group's name for headings, as the viewer should
+// see it: a direct ledger goes by the other person's name.
+func (s *Store) GroupName(groupID, viewerID int64) (string, error) {
 	var name string
-	err := s.DB.QueryRow(`SELECT name FROM groups WHERE id = ?`, groupID).Scan(&name)
+	err := s.DB.QueryRow(`
+		SELECT CASE WHEN g.kind = 'direct' THEN COALESCE((
+			SELECT u.name FROM memberships m JOIN users u ON u.id = m.user_id
+			WHERE m.group_id = g.id AND m.user_id != ? LIMIT 1), '') ELSE g.name END
+		FROM groups g WHERE g.id = ?`, viewerID, groupID).Scan(&name)
 	return name, err
 }
 

@@ -115,17 +115,17 @@ func (h *Handlers) List(w http.ResponseWriter, r *http.Request) {
 	for _, g := range groups {
 		row := groupRow{Group: g}
 		if brows, err := h.Expenses.BalanceRows(g.ID); err == nil {
-			seen := map[int64]bool{}
 			for _, br := range brows {
 				if br.UserID == u.ID {
 					row.YourNet += br.Paid - br.Owed
 				}
-				if !seen[br.UserID] {
-					seen[br.UserID] = true
-					row.Members++
-				}
 			}
 		}
+		ids, err := h.Store.MemberIDs(g.ID)
+		if err != nil {
+			slog.Error("count members", "error", err)
+		}
+		row.Members = len(ids)
 		rows = append(rows, row)
 	}
 	h.Render.Render(w, http.StatusOK, "groups.html", struct {
@@ -180,6 +180,13 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		h.notFound(w, r)
+		return
+	}
+
+	// Direct ledgers live on the friend page. Redirecting here covers every
+	// link and redirect that only knows the group id.
+	if g.IsDirect() {
+		h.redirectToFriend(w, r, g.ID, u.ID)
 		return
 	}
 
@@ -264,6 +271,23 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.Render.Render(w, http.StatusOK, "group.html", page)
+}
+
+func (h *Handlers) redirectToFriend(w http.ResponseWriter, r *http.Request, groupID, userID int64) {
+	ids, err := h.Store.MemberIDs(groupID)
+	if err != nil {
+		slog.Error("direct ledger members", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	for _, id := range ids {
+		if id != userID {
+			dest := url.URL{Path: fmt.Sprintf("/friends/%d", id), RawQuery: r.URL.RawQuery}
+			http.Redirect(w, r, dest.String(), http.StatusSeeOther)
+			return
+		}
+	}
+	h.notFound(w, r)
 }
 
 // AddMember serves POST /groups/{id}/members. Three cases: an email that

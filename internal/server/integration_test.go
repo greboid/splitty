@@ -1107,3 +1107,131 @@ func editPayload(t *testing.T, body string) editPagePayload {
 	}
 	return p
 }
+
+// Direct ledgers are stored as hidden groups; their internal name and group
+// page must never reach the user.
+func TestDirectLedgerStaysOnFriendPage(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/friends", "identity=Mum") // user 2, ledger group 1
+
+	draft := a.openDraft(t, 1)
+	_, form := a.get(t, draft)
+	a.postOK(t, draft+"/submit", "description=Lunch&date=2026-12-01&split_mode=even&payer_id_0=1&payer_amount_0=10&participant_2=on")
+	_, detail := a.get(t, "/expenses/1")
+	_, feed := a.get(t, "/activity")
+	for name, body := range map[string]string{"form": form, "detail": detail, "activity": feed} {
+		if strings.Contains(body, "direct:") {
+			t.Errorf("%s page shows the internal ledger name", name)
+		}
+	}
+	if !strings.Contains(detail, "Back to Mum") {
+		t.Error("expense page should name the friend")
+	}
+
+	resp := a.postOK(t, "/groups/1/settle", "from=2&to=1&amount=4")
+	loc, _ := resp.Location()
+	resp = a.get2(t, loc.RequestURI())
+	loc, _ = resp.Location()
+	if loc == nil || loc.Path != "/friends/2" || loc.Query().Get("flash") != "Payment recorded." {
+		t.Fatalf("settling redirected to %v, want the friend page with the flash", loc)
+	}
+
+	resp = a.get2(t, "/groups/1/export.csv")
+	if cd := resp.Header.Get("Content-Disposition"); !strings.Contains(cd, "mum-export.csv") {
+		t.Errorf("export filename: %q", cd)
+	}
+}
+
+func TestGuestFriendsAreNotSharedBetweenUsers(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	if _, err := a.db.Exec(`INSERT INTO users (email, name) VALUES ('bob@example.com', 'Bob')`); err != nil {
+		t.Fatal(err)
+	}
+	add := func() string {
+		loc, _ := a.postOK(t, "/friends", "identity=mum").Location()
+		return loc.Path
+	}
+	alices := add()
+	if again := add(); again != alices {
+		t.Errorf("re-adding a guest gave %s, want %s", again, alices)
+	}
+	a.loginAs(t, 2)
+	if bobs := add(); bobs == alices {
+		t.Error("two users share one guest")
+	}
+}
+
+func TestDraftKeepsItemsAfterBlankRow(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	draft := a.openDraft(t, 1)
+	a.put(t, draft, "split_mode=itemized&item_desc_0=Milk&item_amount_0=1&item_desc_1=&item_amount_1=&item_desc_2=Bread&item_amount_2=2")
+	if _, body := a.get(t, draft); !strings.Contains(body, "Milk") || !strings.Contains(body, "Bread") {
+		t.Error("items after a blank row were lost")
+	}
+}
+
+func TestLoginRateLimit(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	for range 10 {
+		a.post(t, "/login", "email=nobody@example.com&password=wrong")
+	}
+	resp := a.post(t, "/login", "email=alice@example.com&password=password123")
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("after 10 failures: %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+}
+
+func TestNotFoundKeepsSidebar(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	code, body := a.get(t, "/groups/999")
+	if code != 404 || !strings.Contains(body, `id="sidebar"`) || !strings.Contains(body, "Flat") {
+		t.Errorf("404 page (%d) should keep the sidebar", code)
+	}
+}
+
+func TestGroupListCountsMembersWithoutExpenses(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, "/groups/1/members", "identity=Bob")
+	if _, body := a.get(t, "/groups"); !strings.Contains(body, "2 members") {
+		t.Error("group list should count members before any expenses exist")
+	}
+}
+
+// Ids are sequential, so the friend page must not resolve arbitrary users.
+func TestFriendPageNeedsARelationship(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	if _, err := a.db.Exec(`INSERT INTO users (email, name) VALUES ('mallory@example.com', 'Mallory')`); err != nil {
+		t.Fatal(err)
+	}
+	a.postOK(t, "/groups", "name=Flat")
+	a.loginAs(t, 2)
+	a.post(t, "/friends/1", "")
+	if code, body := a.get(t, "/friends/1"); code != 404 || strings.Contains(body, "Alice") {
+		t.Fatalf("stranger's friend page: %d", code)
+	}
+	var ledgers int
+	if err := a.db.QueryRow(`SELECT COUNT(*) FROM groups WHERE kind = 'direct'`).Scan(&ledgers); err != nil || ledgers != 0 {
+		t.Fatalf("stranger created %d ledgers (%v)", ledgers, err)
+	}
+
+	// Sharing a group is enough, but only once they ask for it.
+	a.loginAs(t, 1)
+	a.postOK(t, "/groups/1/members", "identity=mallory@example.com")
+	if code, _ := a.get(t, "/friends/2"); code != 404 {
+		t.Errorf("viewing a group member's friend page: %d, want 404", code)
+	}
+	a.postOK(t, "/friends/2", "")
+	if code, _ := a.get(t, "/friends/2"); code != 200 {
+		t.Errorf("friend page after adding: %d", code)
+	}
+}

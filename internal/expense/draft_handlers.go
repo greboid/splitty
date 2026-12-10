@@ -83,7 +83,7 @@ func (h *Handlers) ViewDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groupName, _ := h.Store.GroupName(d.GroupID)
+	groupName, _ := h.Store.GroupName(d.GroupID, u.ID)
 	memberIDs := memberIDList(members)
 
 	page := formPage{
@@ -128,20 +128,22 @@ func (h *Handlers) SaveDraftForm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	h.saveDraftForm(d.ID, r.PostForm)
+	if err := h.saveDraftForm(d.ID, r.PostForm); err != nil {
+		slog.Error("save draft", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // saveDraftForm persists a form snapshot, lifting the receipt file name out
 // (validated) so receipt serving can authorise on the draft.
-func (h *Handlers) saveDraftForm(draftID string, form url.Values) {
+func (h *Handlers) saveDraftForm(draftID string, form url.Values) error {
 	receipt := strings.TrimSpace(form.Get("receipt_file"))
 	if !ValidReceiptFile(receipt) {
 		receipt = ""
 	}
-	if err := h.Store.SaveDraftBody(draftID, form.Encode(), receipt); err != nil {
-		slog.Error("save draft", "error", err)
-	}
+	return h.Store.SaveDraftBody(draftID, form.Encode(), receipt)
 }
 
 // ClearDraft serves POST /drafts/{id}/clear: blank the draft and start
@@ -189,7 +191,7 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groupName, _ := h.Store.GroupName(d.GroupID)
+	groupName, _ := h.Store.GroupName(d.GroupID, u.ID)
 	memberIDs := memberIDList(members)
 
 	if err := r.ParseForm(); err != nil {
@@ -199,7 +201,9 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 	form := ParseExpenseForm(r.PostForm, memberIDs)
 	e, errMsg := h.buildExpense(&form, memberIDs, d.GroupID, u.ID)
 	if errMsg != "" {
-		h.saveDraftForm(d.ID, r.PostForm)
+		if err := h.saveDraftForm(d.ID, r.PostForm); err != nil {
+			slog.Error("save draft", "error", err)
+		}
 		page := formPage{
 			Common: h.common(r, u), GroupID: d.GroupID, GroupName: groupName,
 			Members: members, Form: form, Drafting: true, DraftID: d.ID,

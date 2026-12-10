@@ -245,3 +245,22 @@ func TestBuildExpenseMultiPayerExact(t *testing.T) {
 		t.Errorf("paid %d / owed %d, want 5000/5000", paidSum, owedSum)
 	}
 }
+
+func TestTiedRemaindersAreStable(t *testing.T) {
+	for range 50 {
+		for _, in := range []SplitInput{
+			{Mode: SplitShares, SharesWeight: map[int64]int64{1: 1, 2: 1, 3: 1}},
+			{Mode: SplitPercent, Percent: map[int64]int64{1: 2500, 2: 2500, 3: 2500, 4: 2500}},
+		} {
+			in.MemberIDs = []int64{1, 2, 3, 4}
+			in.Payers = []PayerInput{{UserID: 1, Amount: 1001}}
+			owed, err := in.ComputeOwed()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owed[1] < owed[2] || owed[2] < owed[3] || owed[3] < owed[4] {
+				t.Fatalf("%s: extra pennies should go to the lowest ids: %v", in.Mode, owed)
+			}
+		}
+	}
+}

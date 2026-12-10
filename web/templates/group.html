@@ -83,7 +83,7 @@
       {{range .Members}}
       <li class="list-row">
         <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}</span>
-        {{if not .IsYou}}{{if not .User.IsGuest}}<a class="btn btn-ghost btn-small" href="/friends/{{.User.ID}}">Direct</a>{{end}}{{end}}
+        {{if not .IsYou}}{{if not .User.IsGuest}}<form method="post" action="/friends/{{.User.ID}}" class="inline-form"><button type="submit" class="btn btn-ghost btn-small" title="Expenses just between the two of you">Direct</button></form>{{end}}{{end}}
       </li>
       {{end}}
     </ul>
@@ -122,7 +122,7 @@
   {{if .Expenses}}
   <table class="table">
     <thead>
-      <tr><th>Date</th><th>Description</th><th>Paid by</th><th class="num">Your share</th><th class="num">Total</th></tr>
+      <tr><th>Date</th><th>Description</th><th>Paid by</th><th class="num">Your impact</th><th class="num">Total</th></tr>
     </thead>
     <tbody>
       {{range .Expenses}}

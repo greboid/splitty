@@ -80,5 +80,7 @@ async function staleWhileRevalidate(req) {
       return res;
     })
     .catch(() => undefined);
-  return cached || (await refresh) || Response.error();
+  return cached || (await refresh) ||
+    // offline.html links its stylesheet without the ?v= it is cached under.
+    (await cache.match(req, { ignoreSearch: true })) || Response.error();
 }

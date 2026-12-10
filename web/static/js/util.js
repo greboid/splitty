@@ -2,20 +2,36 @@
 
 export const symbol = document.documentElement.dataset.symbol || '£';
 
+// Thousands separators; groups of two allow lakh-style grouping (1,00,000).
+const GROUPED = /^[1-9]\d{0,2}(?:[.,]\d{2,3})*[.,]\d{3}$/;
+
 // parseAmount turns user input into integer minor units (pence), or null
-// when it isn't a valid non-negative amount. Mirrors internal/money.Parse.
+// when it isn't a valid non-negative amount. Mirrors internal/money.Parse:
+// "." or "," may be the decimal separator, with the other grouping thousands;
+// with only commas, "12,50" is a decimal but "1,250" is grouped.
 export function parseAmount(text) {
   if (typeof text !== 'string') return null;
-  let s = text.trim().replace(/,/g, '');
+  let s = text.trim();
   if (s.startsWith('+')) s = s.slice(1);
-  const m = /^(\d*)(?:\.(\d*))?$/.exec(s);
-  if (!m) return null;
-  const major = m[1] === '' ? (m[2] ? 0 : null) : parseInt(m[1], 10);
-  if (major === null) return null;
-  let minor = m[2] || '';
-  if (minor.length > 2) return null;
-  while (minor.length < 2) minor += '0';
-  return major * 100 + parseInt(minor || '0', 10);
+  const i = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  let major = i < 0 ? s : s.slice(0, i);
+  let minor = i < 0 ? '' : s.slice(i + 1);
+  let grouping = ',';
+  if (s[i] === ',') {
+    grouping = '.';
+    if (!s.includes('.') && (minor.length === 3 || major.includes(','))) {
+      major = s;
+      minor = '';
+      grouping = ',';
+    }
+  }
+  if (major.includes(grouping)) {
+    if (!GROUPED.test(major)) return null;
+    major = major.replaceAll(grouping, '');
+  }
+  if (major === '' && minor === '') return null;
+  if (!/^\d*$/.test(major) || !/^\d{0,2}$/.test(minor)) return null;
+  return Number(major) * 100 + Number(minor.padEnd(2, '0'));
 }
 
 // formatAmount renders integer minor units with the currency symbol.

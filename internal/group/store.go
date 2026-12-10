@@ -158,9 +158,20 @@ func (s *Store) Update(groupID int64, name string) error {
 	return err
 }
 
-// DirectBetween finds the hidden two-person ledger between a and b, creating
-// it (with both memberships) when it does not exist yet.
-func (s *Store) DirectBetween(a, b int64) (Group, error) {
+// ShareGroup reports whether two users are in a visible group together.
+func (s *Store) ShareGroup(a, b int64) (bool, error) {
+	var n int
+	err := s.DB.QueryRow(`
+		SELECT COUNT(*) FROM groups g
+		JOIN memberships m1 ON m1.group_id = g.id AND m1.user_id = ?
+		JOIN memberships m2 ON m2.group_id = g.id AND m2.user_id = ?
+		WHERE g.kind = 'group'`, a, b).Scan(&n)
+	return n > 0, err
+}
+
+// FindDirect finds the hidden two-person ledger between a and b, or returns
+// ErrNotFound.
+func (s *Store) FindDirect(a, b int64) (Group, error) {
 	var id int64
 	err := s.DB.QueryRow(`
 		SELECT g.id FROM groups g
@@ -170,22 +181,31 @@ func (s *Store) DirectBetween(a, b int64) (Group, error) {
 		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.group_id = g.id AND m.user_id = ?)
 		LIMIT 1`, a, b).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		g, err := s.Create(directName(a, b), KindDirect, a)
-		if err != nil {
-			return Group{}, err
-		}
-		if err := s.AddMember(g.ID, a); err != nil {
-			return Group{}, err
-		}
-		if err := s.AddMember(g.ID, b); err != nil {
-			return Group{}, err
-		}
-		return g, nil
+		return Group{}, ErrNotFound
 	}
 	if err != nil {
 		return Group{}, err
 	}
 	return s.ByID(id)
+}
+
+// DirectBetween is FindDirect, creating the ledger (with both memberships)
+// when it does not exist yet. That makes the two users friends, so callers
+// must have checked that a may add b.
+func (s *Store) DirectBetween(a, b int64) (Group, error) {
+	g, err := s.FindDirect(a, b)
+	if !errors.Is(err, ErrNotFound) {
+		return g, err
+	}
+	if g, err = s.Create(directName(a, b), KindDirect, a); err != nil {
+		return Group{}, err
+	}
+	for _, id := range []int64{a, b} {
+		if err := s.AddMember(g.ID, id); err != nil {
+			return Group{}, err
+		}
+	}
+	return g, nil
 }
 
 // directName is a label only ever seen if the ledger leaks into a list; the

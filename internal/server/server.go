@@ -101,6 +101,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /friends", authed(http.HandlerFunc(s.friendsList)))
 	mux.Handle("POST /friends", authed(http.HandlerFunc(s.friendsAdd)))
 	mux.Handle("GET /friends/{id}", authed(http.HandlerFunc(s.friendDetail)))
+	mux.Handle("POST /friends/{id}", authed(http.HandlerFunc(s.friendOpen)))
 	mux.Handle("GET /activity", authed(s.ActivityH))
 	mux.Handle("POST /receipts", authed(http.HandlerFunc(s.ReceiptH.Upload)))
 	mux.Handle("POST /receipts/{file}/analyze", authed(http.HandlerFunc(s.ReceiptH.Analyze)))
@@ -253,15 +254,21 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/friends", http.StatusSeeOther)
 		return
 	}
-	friend, err := s.Users.ByID(friendID)
-	if err != nil {
+	// Only existing friends: anything more would let any user look up everyone
+	// on the instance by counting through ids.
+	g, err := s.Groups.FindDirect(u.ID, friendID)
+	if errors.Is(err, group.ErrNotFound) {
 		s.notFound(w, r)
 		return
 	}
-	// Lazily creates the hidden per-pair ledger on first visit.
-	g, err := s.Groups.DirectBetween(u.ID, friendID)
 	if err != nil {
 		slog.Error("direct ledger", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	friend, err := s.Users.ByID(friendID)
+	if err != nil {
+		slog.Error("load friend", "error", err)
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
@@ -329,6 +336,28 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// friendOpen serves POST /friends/{id}: start a direct ledger with someone
+// from a shared group, or open the existing one.
+func (s *Server) friendOpen(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r)
+	friendID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || friendID == u.ID {
+		s.notFound(w, r)
+		return
+	}
+	shared, err := s.Groups.ShareGroup(u.ID, friendID)
+	if err == nil && shared {
+		_, err = s.Groups.DirectBetween(u.ID, friendID)
+	}
+	if err != nil {
+		slog.Error("open direct ledger", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	// Without a shared group this only leads anywhere for existing friends.
+	http.Redirect(w, r, fmt.Sprintf("/friends/%d", friendID), http.StatusSeeOther)
+}
+
 func (s *Server) groupActivity(groupID int64) []activity.Entry {
 	entries, err := s.Activity.ForGroup(groupID, 30)
 	if err != nil {
@@ -369,9 +398,15 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	name, err := s.Expenses.GroupName(g.ID, u.ID)
+	if err != nil {
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition",
-		fmt.Sprintf(`attachment; filename="%s-export.csv"`, slugify(g.Name)))
+		fmt.Sprintf(`attachment; filename="%s-export.csv"`, slugify(name)))
 	w.Header().Set("Cache-Control", "no-store")
 
 	cw := csv.NewWriter(w)
@@ -522,9 +557,19 @@ func (s *Server) findOrCreateInvitedGuest(email string, invitedBy int64) (user.U
 	return g, nil
 }
 
-// findOrCreateGuest resolves a guest by exact name, creating one if needed.
+// findOrCreateGuest resolves a guest by name among the user's own friends and
+// the guests they added, creating one if needed.
 func (s *Server) findOrCreateGuest(name string, invitedBy int64) (user.User, error) {
-	guest, found, err := s.Users.GuestByName(name)
+	friends, err := s.Groups.Friends(invitedBy)
+	if err != nil {
+		return user.User{}, err
+	}
+	for _, f := range friends {
+		if f.IsGuest && strings.EqualFold(f.Name, name) {
+			return f, nil
+		}
+	}
+	guest, found, err := s.Users.GuestByName(name, invitedBy)
 	if err != nil {
 		return user.User{}, err
 	}

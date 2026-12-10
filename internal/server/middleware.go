@@ -172,24 +172,29 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 }
 
 // errorPage renders friendly error pages for the ErrorHandler middleware.
-// The user is unknown here (ErrorHandler is innermost), so the page is
-// rendered without navigation state.
+// ErrorHandler is the outermost middleware, so the session and sidebar data
+// are loaded again here; without them the user would appear logged out.
 func (s *Server) errorPage(status int) http.Handler {
 	msg := map[int]string{
 		403: "That request isn't allowed.",
 		404: "That page doesn't exist.",
 		500: "Something went wrong on our side. Please try again.",
 	}[status]
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	page := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if renderAcceptsHTML(r) {
+			var current *render.User
+			if u := auth.UserFrom(r); u != nil {
+				current = &render.User{Name: u.Name, IsGuest: u.IsGuest}
+			}
 			s.Render.Render(w, status, "error.html", struct {
 				render.Common
 				Message string
-			}{Common: s.Render.CommonFrom(r, nil), Message: msg})
+			}{Common: s.Render.CommonFrom(r, current), Message: msg})
 			return
 		}
 		http.Error(w, msg, status)
 	})
+	return s.Sessions.Middleware(s.withNav(page))
 }
 
 func renderAcceptsHTML(r *http.Request) bool {

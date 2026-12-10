@@ -34,10 +34,14 @@ func (s *Store) ByID(id int64) (User, error) {
 	return scanUser(s.DB.QueryRow(`SELECT `+userColumns+` FROM users WHERE id = ?`, id))
 }
 
-// GuestByName finds a name-only user by exact name (case-insensitive).
-func (s *Store) GuestByName(name string) (User, bool, error) {
+// GuestByName finds a name-only user by exact name (case-insensitive) among
+// the guests invitedBy added; other people's guests are different people who
+// happen to share a name.
+func (s *Store) GuestByName(name string, invitedBy int64) (User, bool, error) {
 	u, err := scanUser(s.DB.QueryRow(
-		`SELECT `+userColumns+` FROM users WHERE is_guest = TRUE AND lower(name) = lower(?) LIMIT 1`, name))
+		`SELECT `+userColumns+` FROM users
+		WHERE is_guest = TRUE AND invited_by = ? AND lower(name) = lower(?)
+		ORDER BY id LIMIT 1`, invitedBy, name))
 	if errors.Is(err, ErrNotFound) {
 		return User{}, false, nil
 	}

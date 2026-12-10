@@ -248,7 +248,7 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groupName, _ := h.Store.GroupName(e.GroupID)
+	groupName, _ := h.Store.GroupName(e.GroupID, u.ID)
 	memberIDs := memberIDList(members)
 
 	if r.Method == http.MethodPost {
@@ -476,7 +476,7 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	for _, m := range members {
 		names[m.ID] = m.Name
 	}
-	groupName, _ := h.Store.GroupName(e.GroupID)
+	groupName, _ := h.Store.GroupName(e.GroupID, u.ID)
 
 	type row struct {
 		Name string

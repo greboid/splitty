@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -25,14 +26,43 @@ const MaxAmount = math.MaxInt64 / 1000
 
 var ErrInvalid = errors.New("invalid amount")
 
-// Parse parses a user-supplied decimal string such as "12", "12.5" or "-3.99"
-// into minor units. At most two decimal places are accepted.
+// groupedRe matches a whole number with thousands separators; groups of two
+// allow for lakh-style grouping (1,00,000).
+var groupedRe = regexp.MustCompile(`^[1-9]\d{0,2}(?:[.,]\d{2,3})*[.,]\d{3}$`)
+
+// splitDecimal separates the major and minor digits. Either "." or "," may be
+// the decimal separator, with the other grouping thousands. With only commas,
+// "12,50" is a decimal but "1,250" and "1,250,000" are grouped. Mirrored by
+// parseAmount in web/static/js/util.js.
+func splitDecimal(s string) (major, minor string, ok bool) {
+	i := strings.LastIndexAny(s, ".,")
+	if i < 0 {
+		return s, "", true
+	}
+	major, minor = s[:i], s[i+1:]
+	grouping := ","
+	if s[i] == ',' {
+		grouping = "."
+		if !strings.Contains(s, ".") && (len(minor) == 3 || strings.Contains(major, ",")) {
+			major, minor, grouping = s, "", ","
+		}
+	}
+	if strings.Contains(major, grouping) {
+		if !groupedRe.MatchString(major) {
+			return "", "", false
+		}
+		major = strings.ReplaceAll(major, grouping, "")
+	}
+	return major, minor, true
+}
+
+// Parse parses a user-supplied decimal string such as "12", "12.5", "12,50"
+// or "-3.99" into minor units. At most two decimal places are accepted.
 func Parse(s string) (Amount, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, fmt.Errorf("%w: empty", ErrInvalid)
 	}
-	s = strings.ReplaceAll(s, ",", "")
 	neg := false
 	if strings.HasPrefix(s, "-") {
 		neg = true
@@ -40,9 +70,9 @@ func Parse(s string) (Amount, error) {
 	} else if strings.HasPrefix(s, "+") {
 		s = s[1:]
 	}
-	major, minor := s, ""
-	if i := strings.IndexByte(s, '.'); i >= 0 {
-		major, minor = s[:i], s[i+1:]
+	major, minor, ok := splitDecimal(s)
+	if !ok {
+		return 0, fmt.Errorf("%w: %q", ErrInvalid, s)
 	}
 	if major == "" && minor == "" {
 		return 0, fmt.Errorf("%w: %q", ErrInvalid, s)
@@ -53,22 +83,23 @@ func Parse(s string) (Amount, error) {
 	for len(minor) < 2 {
 		minor += "0"
 	}
-	var whole, frac int64
+	// ParseUint, unlike ParseInt, rejects stray signs.
+	var whole, frac uint64
 	var err error
 	if major != "" {
-		whole, err = strconv.ParseInt(major, 10, 64)
-		if err != nil || whole < 0 {
+		whole, err = strconv.ParseUint(major, 10, 64)
+		if err != nil {
 			return 0, fmt.Errorf("%w: %q", ErrInvalid, s)
 		}
 	}
-	frac, err = strconv.ParseInt(minor, 10, 64)
+	frac, err = strconv.ParseUint(minor, 10, 64)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %q", ErrInvalid, s)
 	}
 	if whole > MaxAmount {
 		return 0, fmt.Errorf("%w: %q too large", ErrInvalid, s)
 	}
-	v := whole*100 + frac
+	v := int64(whole*100 + frac)
 	if neg {
 		v = -v
 	}

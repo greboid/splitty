@@ -103,16 +103,15 @@ func Pairwise(expenses []Expense) []Debt {
 	return out
 }
 
-// Simplify reduces everyone's position to the minimum number of transfers
-// using greedy min-cash-flow: the largest debtor pays the largest creditor
-// until all nets are zero. The result never changes anyone's net total.
+// Simplify reduces everyone's position to a small number of transfers using greedy
+// min-cash-flow: the largest debtor pays the largest creditor until all nets
+// are zero. The result never changes anyone's net total.
 func Simplify(expenses []Expense) []Debt {
 	return SimplifyNets(Net(expenses))
 }
 
 // SimplifyNets is Simplify over precomputed net positions. Zero positions
-// are dropped; output is deterministic (sorted by user id on input, then
-// greedily matched).
+// are dropped; output is deterministic (equal amounts go by user id).
 func SimplifyNets(net map[int64]int64) []Debt {
 	type pos struct {
 		user int64
@@ -131,20 +130,27 @@ func SimplifyNets(net map[int64]int64) []Debt {
 	sort.Slice(creditors, func(i, j int) bool { return creditors[i].user < creditors[j].user })
 	sort.Slice(debtors, func(i, j int) bool { return debtors[i].user < debtors[j].user })
 
+	// Amounts shrink as transfers are made, so the largest is found each time.
+	largest := func(ps []pos) *pos {
+		best := &ps[0]
+		for i := range ps {
+			if ps[i].amt > best.amt {
+				best = &ps[i]
+			}
+		}
+		return best
+	}
+
 	var out []Debt
-	ci, di := 0, 0
-	for ci < len(creditors) && di < len(debtors) {
-		c, d := &creditors[ci], &debtors[di]
+	for len(creditors) > 0 && len(debtors) > 0 {
+		c, d := largest(creditors), largest(debtors)
+		if c.amt == 0 || d.amt == 0 {
+			break
+		}
 		amount := min(c.amt, d.amt)
 		out = append(out, Debt{From: d.user, To: c.user, Amount: amount})
 		c.amt -= amount
 		d.amt -= amount
-		if c.amt == 0 {
-			ci++
-		}
-		if d.amt == 0 {
-			di++
-		}
 	}
 	return out
 }

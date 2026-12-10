@@ -42,24 +42,29 @@ func (s *Store) Append(groupID, expenseID, actorID int64, typ, detail string) er
 
 // ForGroup returns the newest entries for one group.
 func (s *Store) ForGroup(groupID int64, limit int) ([]Entry, error) {
-	return s.query(`WHERE a.group_id = ?`, groupID, limit)
+	return s.query(`WHERE a.group_id = ?`, groupID, 0, limit)
 }
 
 // ForUser returns the newest entries across every group the user belongs to.
 func (s *Store) ForUser(userID int64, limit int) ([]Entry, error) {
-	return s.query(`WHERE a.group_id IS NULL OR a.group_id IN (SELECT group_id FROM memberships WHERE user_id = ?)`, userID, limit)
+	return s.query(`WHERE a.group_id IS NULL OR a.group_id IN (SELECT group_id FROM memberships WHERE user_id = ?)`, userID, userID, limit)
 }
 
-func (s *Store) query(where string, arg int64, limit int) ([]Entry, error) {
+// query names direct ledgers after the member who isn't viewerID; a viewerID
+// of 0 is fine where the group name isn't shown.
+func (s *Store) query(where string, arg, viewerID int64, limit int) ([]Entry, error) {
 	rows, err := s.DB.Query(`
 		SELECT a.id, COALESCE(a.group_id, 0), COALESCE(a.expense_id, 0),
 		       COALESCE(u.name, ''), COALESCE(a.actor_id, 0), a.type, a.detail,
-		       COALESCE(g.name, ''), a.created_at
+		       CASE WHEN g.kind = 'direct' THEN COALESCE((
+		           SELECT o.name FROM memberships m JOIN users o ON o.id = m.user_id
+		           WHERE m.group_id = g.id AND m.user_id != ? LIMIT 1), '')
+		       ELSE COALESCE(g.name, '') END, a.created_at
 		FROM activity a
 		LEFT JOIN users u ON u.id = a.actor_id
 		LEFT JOIN groups g ON g.id = a.group_id
 		`+where+`
-		ORDER BY a.id DESC LIMIT ?`, arg, limit)
+		ORDER BY a.id DESC LIMIT ?`, viewerID, arg, limit)
 	if err != nil {
 		return nil, err
 	}

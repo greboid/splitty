@@ -51,6 +51,12 @@ environment variable.
 | `--log.level` | `LOG_LEVEL` | `` | Lowest log level that should be output |
 | `--log.format` | `LOG_FORMAT` | `text` | Log format to output |
 
+### Login rate limiting
+
+Each client address is allowed 10 failed logins per 15 minutes. If your
+reverse proxy connects from a public address, add it to `-trusted-proxy`;
+otherwise all clients share one limit.
+
 ### Database
 
 Data lives in SQLite by default (no external services needed). Pointing

@@ -136,3 +136,11 @@ func TestSimplifyPreservesTotals(t *testing.T) {
 		}
 	}
 }
+
+func TestSimplifyNetsMatchesLargestFirst(t *testing.T) {
+	got := SimplifyNets(map[int64]int64{1: 10, 2: 20, 3: -20, 4: -10})
+	want := []Debt{{From: 3, To: 2, Amount: 20}, {From: 4, To: 1, Amount: 10}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("SimplifyNets = %v, want %v", got, want)
+	}
+}

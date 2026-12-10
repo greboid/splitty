@@ -146,15 +146,15 @@ func ParseExpenseForm(form url.Values, memberIDs []int64) ExpenseForm {
 	}
 
 	for i := 0; ; i++ {
-		desc := form.Get(fmt.Sprintf("item_desc_%d", i))
-		amount := form.Get(fmt.Sprintf("item_amount_%d", i))
+		descKey, amountKey := fmt.Sprintf("item_desc_%d", i), fmt.Sprintf("item_amount_%d", i)
 		people := form[fmt.Sprintf("item_people_%d", i)]
-		if desc == "" && amount == "" && len(people) == 0 {
+		// Test for presence, not content: a blank row may have more after it.
+		if !form.Has(descKey) && !form.Has(amountKey) && len(people) == 0 {
 			break
 		}
 		f.Items = append(f.Items, FormItem{
-			Description: strings.TrimSpace(desc),
-			Amount:      strings.TrimSpace(amount),
+			Description: strings.TrimSpace(form.Get(descKey)),
+			Amount:      strings.TrimSpace(form.Get(amountKey)),
 			People:      people,
 		})
 	}
