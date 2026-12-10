@@ -3,7 +3,7 @@ FROM git.mouse-lake.ts.net/containers/golang AS builder
 WORKDIR /app
 COPY . /app
 
-RUN CGO_ENABLED=0 GOOS=linux go build -tags netgo,osusergo -a -trimpath -ldflags='-s -w -extldflags "-static" -buildid=' -o main ./cmd/splitty
+RUN CGO_ENABLED=0 GOOS=linux go build -buildvcs=true -tags netgo,osusergo -a -trimpath -ldflags='-s -w -extldflags "-static" -buildid=' -o main ./cmd/splitty
 
 
 FROM alpine:3.24.4 AS secret-env

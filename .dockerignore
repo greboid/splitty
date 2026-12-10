@@ -4,4 +4,3 @@ data/
 *.db-shm
 /splitty
 test
-.forgejo
