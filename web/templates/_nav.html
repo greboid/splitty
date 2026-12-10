@@ -7,19 +7,12 @@
   {{template "_brand" .}}
   <nav class="sidenav" aria-label="Main">
     <a class="sidenav-link" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Dashboard</a>
-    <a class="sidenav-link" href="/activity"{{if eq .Path "/activity"}} aria-current="page"{{end}}>Activity</a>
   </nav>
 
   <div class="sidenav-section">
     <div class="sidenav-head">
       <a class="sidenav-title" href="/groups"{{if eq .Path "/groups"}} aria-current="page"{{end}}>Groups</a>
-      <details class="nav-add">
-        <summary class="nav-add-btn" title="Add a group">+</summary>
-        <form method="post" action="/groups" class="nav-add-form">
-          <input type="text" name="name" placeholder="Group name" required aria-label="New group name">
-          <button type="submit" class="btn btn-primary btn-small btn-block">Create group</button>
-        </form>
-      </details>
+      <a class="nav-add-btn" href="/groups" title="Add a group" aria-label="Add a group" data-dialog="add-group">+</a>
     </div>
     {{if .Nav.Groups}}
     <ul class="sidenav-list">
@@ -35,13 +28,7 @@
   <div class="sidenav-section">
     <div class="sidenav-head">
       <a class="sidenav-title" href="/friends"{{if eq .Path "/friends"}} aria-current="page"{{end}}>Friends</a>
-      <details class="nav-add">
-        <summary class="nav-add-btn" title="Add a friend">+</summary>
-        <form method="post" action="/friends" class="nav-add-form">
-          <input type="text" name="identity" placeholder="Email or name" required aria-label="Friend's email or name">
-          <button type="submit" class="btn btn-primary btn-small btn-block">Add friend</button>
-        </form>
-      </details>
+      <a class="nav-add-btn" href="/friends" title="Add a friend" aria-label="Add a friend" data-dialog="add-friend">+</a>
     </div>
     {{if .Nav.Friends}}
     <ul class="sidenav-list">
@@ -64,6 +51,35 @@
     {{if .Version}}<div class="sidenav-version">{{.Version}}</div>{{end}}
   </div>
 </aside>
+{{end}}
+
+{{define "_add_dialogs"}}
+<dialog class="dialog" id="add-group" aria-labelledby="add-group-title">
+  <form method="post" action="/groups">
+    <h2 id="add-group-title">Create a group</h2>
+    <div class="field">
+      <label for="add-group-name">Group name</label>
+      <input type="text" id="add-group-name" name="name" required autofocus autocomplete="off">
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Create group</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="dialog" id="add-friend" aria-labelledby="add-friend-title">
+  <form method="post" action="/friends">
+    <h2 id="add-friend-title">Add a friend</h2>
+    <div class="field">
+      <label for="add-friend-identity">Email or name</label>
+      <input type="text" id="add-friend-identity" name="identity" required autofocus autocomplete="off">
+    </div>
+    <div class="dialog-buttons">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      <button type="submit" class="btn btn-primary">Add friend</button>
+    </div>
+  </form>
+</dialog>
 {{end}}
 
 {{define "_flash"}}

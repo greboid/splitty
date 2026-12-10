@@ -100,14 +100,44 @@ document.addEventListener('click', (event) => {
   }
 });
 
+// Sidebar "+" buttons open a dialog; without JS they link to the page that has
+// the same form.
+for (const opener of document.querySelectorAll('[data-dialog]')) {
+  const dialog = document.getElementById(opener.dataset.dialog);
+  if (!dialog) continue;
+  opener.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return; // open in a new tab
+    event.preventDefault();
+    dialog.showModal();
+  });
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.querySelector('form').reset());
+  closeOnOutsideClick(dialog);
+}
+
+// Uses the press rather than the click, so that dragging a text selection out
+// of the dialog doesn't close it.
+function closeOnOutsideClick(dialog) {
+  let pressedOutside = false;
+  const isOutside = ({ clientX: x, clientY: y }) => {
+    const box = dialog.getBoundingClientRect();
+    return x < box.left || x > box.right || y < box.top || y > box.bottom;
+  };
+  dialog.addEventListener('pointerdown', (event) => { pressedOutside = isOutside(event); });
+  dialog.addEventListener('click', () => {
+    if (pressedOutside) dialog.close();
+    pressedOutside = false;
+  });
+}
+
 function confirmDialog(message) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
-    dialog.className = 'confirm-dialog';
+    dialog.className = 'dialog';
     const text = document.createElement('p');
     text.textContent = message;
     const buttons = document.createElement('div');
-    buttons.className = 'confirm-buttons';
+    buttons.className = 'dialog-buttons';
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'btn btn-ghost';
@@ -120,13 +150,17 @@ function confirmDialog(message) {
     dialog.append(text, buttons);
     document.body.append(dialog);
 
-    const done = (result) => {
+    let confirmed = false;
+    cancel.addEventListener('click', () => dialog.close());
+    ok.addEventListener('click', () => {
+      confirmed = true;
       dialog.close();
-      resolve(result);
-    };
-    cancel.addEventListener('click', () => done(false));
-    ok.addEventListener('click', () => done(true));
-    dialog.addEventListener('cancel', () => done(false));
+    });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(confirmed);
+    });
+    closeOnOutsideClick(dialog);
     dialog.showModal();
   });
 }
