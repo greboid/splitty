@@ -532,7 +532,7 @@ textarea { resize: vertical; }
 
 /* Settling up and linking guests */
 .settle-box, .link-guest { margin-top: 0.75rem; }
-.settle-box summary, .link-guest summary {
+.settle-box summary, .link-guest summary, .more summary {
   cursor: pointer;
   padding: 0.4rem 0;
   color: var(--primary);

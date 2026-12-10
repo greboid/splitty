@@ -128,6 +128,22 @@ func (s *Store) SoftDelete(id int64) error {
 	return err
 }
 
+// Deleted finds a deleted expense; ErrNotFound if there is none with that id.
+func (s *Store) Deleted(id int64) (groupID int64, description string, err error) {
+	err = s.DB.QueryRow(`SELECT group_id, description FROM expenses WHERE id = ? AND deleted_at IS NOT NULL`, id).
+		Scan(&groupID, &description)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return groupID, description, err
+}
+
+// Restore undoes SoftDelete.
+func (s *Store) Restore(id int64) error {
+	_, err := s.DB.Exec(`UPDATE expenses SET deleted_at = NULL WHERE id = ?`, id)
+	return err
+}
+
 // MemberList lists a group's members. This duplicates a query the group
 // package also performs, but keeps expense free of a group import (which
 // would cycle, since group pages list expenses).

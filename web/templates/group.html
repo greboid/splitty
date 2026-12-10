@@ -80,10 +80,11 @@
         {{end}}
       </ul>
       <form method="post" action="/groups/{{.Group.ID}}/members" class="row-form">
-        <input type="text" name="identity" placeholder="Email or name" required aria-label="Email or name">
+        <input type="text" name="identity" list="addable-people" autocomplete="off" placeholder="Email or name" required aria-label="Email or name">
         <button type="submit" class="btn btn-ghost">Add member</button>
       </form>
-      <p class="hint">An email adds an existing account, or creates an invite link for you to send. Anything else becomes a name-only guest.</p>
+      <datalist id="addable-people">{{range .Suggested}}<option value="{{.}}"></option>{{end}}</datalist>
+      <p class="hint">Pick someone you already share expenses with, or add someone new. An email adds an existing account, or creates an invite link for you to send. Anything else becomes a name-only guest.</p>
     </section>
 
     {{if .Pending}}
@@ -105,6 +106,21 @@
         </li>
         {{end}}
       </ul>
+    </section>
+    {{end}}
+
+    {{if .Activity}}
+    <section class="section">
+      <h2>Activity</h2>
+      {{if gt (len .Activity) 6}}
+      {{template "_activity" (slice .Activity 0 5)}}
+      <details class="more">
+        <summary>Earlier activity</summary>
+        {{template "_activity" (slice .Activity 5)}}
+      </details>
+      {{else}}
+      {{template "_activity" .Activity}}
+      {{end}}
     </section>
     {{end}}
   </div>

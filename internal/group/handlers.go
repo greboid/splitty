@@ -70,6 +70,8 @@ type groupPage struct {
 	TotalSpend int64
 	DraftID    string // the current user's unfinished expense draft, if any
 	SettleURL  string
+	Suggested  []string // labels of people who could be added
+	Activity   []activity.Entry
 }
 
 // balanceExpenses converts stored expenses to the balance engine's shape.
@@ -261,6 +263,18 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("pending invites", "error", err)
 	}
+	if page.Activity, err = h.Activity.ForGroup(g.ID, 30); err != nil {
+		slog.Error("group activity", "error", err)
+	}
+	known, err := h.Store.KnownPeople(u.ID)
+	if err != nil {
+		slog.Error("known people", "error", err)
+	}
+	for _, p := range known {
+		if _, ok := isMember[p.User.ID]; !ok {
+			page.Suggested = append(page.Suggested, p.Label)
+		}
+	}
 	page.SettleURL = YourSettleURL(g.ID, u.ID, debts)
 	page.CanSettle = len(page.Members) > 1
 	page.Settle = NewSettleForm(g.ID, u.ID, members, debts, r.URL.Query())
@@ -292,7 +306,8 @@ func (h *Handlers) redirectToFriend(w http.ResponseWriter, r *http.Request, grou
 	h.notFound(w, r)
 }
 
-// AddMember serves POST /groups/{id}/members. Three cases: an email that
+// AddMember serves POST /groups/{id}/members. A suggested person is added as
+// they are. Otherwise there are three cases: an email that
 // belongs to an existing account joins straight away; an unknown email gets
 // an invite link; anything else is treated as a name-only guest member.
 func (h *Handlers) AddMember(w http.ResponseWriter, r *http.Request) {
@@ -319,6 +334,20 @@ func (h *Handlers) AddMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	back := groupURL(g.ID)
+	known, isKnown, err := h.Store.KnownPerson(u.ID, ident)
+	if err != nil {
+		h.dbError(w, "known people", err)
+		return
+	}
+	if isKnown {
+		if err := h.Store.AddMember(g.ID, known.ID); err != nil {
+			h.dbError(w, "add member", err)
+			return
+		}
+		h.Activity.Append(g.ID, 0, u.ID, activity.MemberAdded, known.Name+" was added to "+g.Name)
+		redirectFlash(w, r, back, known.Name+" has been added to the group.", "ok")
+		return
+	}
 	if strings.Contains(ident, "@") {
 		if existing, err := h.Users.ByEmail(ident); err == nil && !existing.IsGuest {
 			if err := h.Store.AddMember(g.ID, existing.ID); err != nil {
@@ -345,12 +374,24 @@ func (h *Handlers) AddMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Name-only guest: reuse a guest with that name from this group, else create.
-	if _, err := h.findOrCreateGuest(g.ID, ident, u.ID); err != nil {
+	guestID, err := h.findOrCreateGuest(g.ID, ident, u.ID)
+	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
 	h.Activity.Append(g.ID, 0, u.ID, activity.MemberAdded, ident+" was added to "+g.Name)
-	redirectFlash(w, r, back, ident+" has been added to the group.", "ok")
+	msg := ident + " has been added to the group."
+	if people, err := h.Store.KnownPeople(u.ID); err != nil {
+		slog.Error("known people", "error", err)
+	} else {
+		for _, p := range people {
+			if p.User.ID != guestID && strings.EqualFold(p.User.Name, ident) {
+				msg = fmt.Sprintf("%s has been added as a new guest, separate from %s.", ident, p.Label)
+				break
+			}
+		}
+	}
+	redirectFlash(w, r, back, msg, "ok")
 }
 
 // findOrCreateGuest adds a name-only member, avoiding duplicates per group and

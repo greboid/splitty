@@ -9,16 +9,17 @@ import (
 
 // Types of feed entries.
 const (
-	GroupCreated   = "group_created"
-	MemberAdded    = "member_added"
-	ExpenseAdded   = "expense_added"
-	ExpenseUpdated = "expense_updated"
-	ExpenseDeleted = "expense_deleted"
-	PaymentAdded   = "payment_added"
-	JoinedGroup    = "joined_group"
-	MemberLeft     = "member_left"
-	GroupChanged   = "group_changed"
-	GuestLinked    = "guest_linked"
+	GroupCreated    = "group_created"
+	MemberAdded     = "member_added"
+	ExpenseAdded    = "expense_added"
+	ExpenseUpdated  = "expense_updated"
+	ExpenseDeleted  = "expense_deleted"
+	ExpenseRestored = "expense_restored"
+	PaymentAdded    = "payment_added"
+	JoinedGroup     = "joined_group"
+	MemberLeft      = "member_left"
+	GroupChanged    = "group_changed"
+	GuestLinked     = "guest_linked"
 )
 
 type Entry struct {

@@ -32,6 +32,7 @@ type ReceiptLine struct {
 	Title     string
 	Sub       string
 	Amount    int64
+	Involved  bool // userID paid or owes some of it
 }
 
 // NewReceipt builds userID's receipt from expenses sorted newest first.
@@ -40,9 +41,11 @@ func NewReceipt(expenses []expense.Expense, names map[int64]string, userID int64
 	month := ""
 	for _, e := range expenses {
 		var impact int64
+		involved := false
 		for _, s := range e.Shares {
 			if s.UserID == userID {
 				impact = s.Paid - s.Owed
+				involved = s.Paid != 0 || s.Owed != 0
 			}
 		}
 		r.Total += impact
@@ -58,13 +61,13 @@ func NewReceipt(expenses []expense.Expense, names map[int64]string, userID int64
 			continue
 		}
 		last := &r.Months[len(r.Months)-1]
-		last.Lines = append(last.Lines, receiptLine(e, names, userID, impact))
+		last.Lines = append(last.Lines, receiptLine(e, names, userID, impact, involved))
 	}
 	return r
 }
 
-func receiptLine(e expense.Expense, names map[int64]string, userID, impact int64) ReceiptLine {
-	line := ReceiptLine{ExpenseID: e.ID, Title: e.Description, Amount: impact}
+func receiptLine(e expense.Expense, names map[int64]string, userID, impact int64, involved bool) ReceiptLine {
+	line := ReceiptLine{ExpenseID: e.ID, Title: e.Description, Amount: impact, Involved: involved}
 	day := e.Date
 	if t, err := time.Parse(time.DateOnly, e.Date); err == nil {
 		day = t.Format("2 Jan")

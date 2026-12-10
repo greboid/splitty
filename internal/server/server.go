@@ -113,6 +113,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /expenses/{id}/edit", authed(http.HandlerFunc(s.ExpenseH.Edit)))
 	mux.Handle("POST /expenses/{id}/edit", authed(http.HandlerFunc(s.ExpenseH.Edit)))
 	mux.Handle("POST /expenses/{id}/delete", authed(http.HandlerFunc(s.ExpenseH.Delete)))
+	mux.Handle("POST /expenses/{id}/restore", authed(http.HandlerFunc(s.ExpenseH.Restore)))
 	mux.Handle("GET /friends", authed(http.HandlerFunc(s.friendsList)))
 	mux.Handle("POST /friends", authed(http.HandlerFunc(s.friendsAdd)))
 	mux.Handle("GET /friends/{id}", authed(http.HandlerFunc(s.friendDetail)))
@@ -444,8 +445,16 @@ func (s *Server) friendsAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	known, isKnown, err := s.Groups.KnownPerson(u.ID, ident)
+	if err != nil {
+		slog.Error("known people", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
 	var friend user.User
-	if strings.Contains(ident, "@") {
+	if isKnown {
+		friend = known
+	} else if strings.Contains(ident, "@") {
 		email := strings.ToLower(ident)
 		existing, err := s.Users.ByEmail(email)
 		switch {

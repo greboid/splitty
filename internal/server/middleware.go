@@ -129,8 +129,19 @@ func (s *Server) withNav(next http.Handler) http.Handler {
 			if err != nil {
 				slog.Error("nav friends", "error", err)
 			}
+			isFriend := map[int64]bool{}
 			for _, f := range friends {
+				isFriend[f.ID] = true
 				nav.Friends = append(nav.Friends, render.NavFriend{ID: f.ID, Name: f.Name, IsGuest: f.IsGuest, Net: friendNets[f.ID]})
+			}
+			people, err := s.Groups.KnownPeople(u.ID)
+			if err != nil {
+				slog.Error("nav people", "error", err)
+			}
+			for _, p := range people {
+				if !isFriend[p.User.ID] {
+					nav.NotFriends = append(nav.NotFriends, p.Label)
+				}
 			}
 			r = r.WithContext(render.WithNav(r.Context(), nav))
 		}

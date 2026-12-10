@@ -50,3 +50,15 @@ func TestReceiptCarriesOlderMonthsForward(t *testing.T) {
 		t.Errorf("full receipt: %+v", all)
 	}
 }
+
+func TestReceiptMarksExpensesWithoutTheViewer(t *testing.T) {
+	names := map[int64]string{1: "Alice", 2: "Bob", 3: "Carol"}
+	expenses := []expense.Expense{
+		{ID: 2, Date: "2020-06-02", Shares: []expense.Share{{UserID: 2, Paid: 1000}, {UserID: 3, Owed: 1000}}},
+		{ID: 1, Date: "2020-06-01", Shares: []expense.Share{{UserID: 1, Paid: 500, Owed: 500}}},
+	}
+	lines := NewReceipt(expenses, names, 1, false).Months[0].Lines
+	if lines[0].Involved || !lines[1].Involved {
+		t.Errorf("involved: %v, %v; want false, true", lines[0].Involved, lines[1].Involved)
+	}
+}

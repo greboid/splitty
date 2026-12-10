@@ -56,6 +56,7 @@
 {{end}}
 
 {{define "_add_dialogs"}}
+<datalist id="known-people">{{range .Nav.NotFriends}}<option value="{{.}}"></option>{{end}}</datalist>
 <dialog class="dialog" id="add-group" aria-labelledby="add-group-title">
   <form method="post" action="/groups">
     <h2 id="add-group-title">Create a group</h2>
@@ -74,7 +75,7 @@
     <h2 id="add-friend-title">Add a friend</h2>
     <div class="field">
       <label for="add-friend-identity">Email or name</label>
-      <input type="text" id="add-friend-identity" name="identity" required autofocus autocomplete="off">
+      <input type="text" id="add-friend-identity" name="identity" list="known-people" required autofocus autocomplete="off">
     </div>
     <div class="dialog-buttons">
       <button type="button" class="btn btn-ghost" data-close>Cancel</button>
@@ -97,6 +98,9 @@
     </div>
     {{end}}
   </div>
+  {{if and .UndoDelete .LoggedIn}}
+  <form method="post" action="/expenses/{{.UndoDelete}}/restore" class="inline-form"><button type="submit" class="btn btn-ghost btn-small">Undo</button></form>
+  {{end}}
   <a class="flash-close" href="{{.Path}}" aria-label="Dismiss">×</a>
 </div>
 {{end}}

@@ -11,7 +11,7 @@
   {{range .Lines}}
   <div class="receipt-line">
     <span class="receipt-what"><a href="/expenses/{{.ExpenseID}}">{{.Title}}</a><span class="receipt-sub">{{.Sub}}</span></span>
-    <span>{{signed .Amount}}</span>
+    {{if .Involved}}<span>{{signed .Amount}}</span>{{else}}<span class="muted">not involved</span>{{end}}
   </div>
   {{end}}
 </div>

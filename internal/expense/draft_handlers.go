@@ -22,6 +22,7 @@ import (
 
 	"github.com/greboid/splitty/internal/activity"
 	"github.com/greboid/splitty/internal/money"
+	"github.com/greboid/splitty/internal/render"
 )
 
 // draftOr404 loads a draft the current user owns, in a group they still
@@ -243,5 +244,5 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 	if err := h.Store.DeleteDraft(d.ID); err != nil {
 		slog.Error("delete draft", "error", err)
 	}
-	http.Redirect(w, r, fmt.Sprintf("/groups/%d", d.GroupID), http.StatusSeeOther)
+	render.RedirectFlash(w, r, fmt.Sprintf("/groups/%d", d.GroupID), fmt.Sprintf("“%s” added.", e.Description))
 }

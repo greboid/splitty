@@ -20,7 +20,7 @@
   <p class="muted">You haven't tracked any direct (non-group) expenses with anyone yet.</p>
   {{end}}
   <form method="post" action="/friends" class="row-form">
-    <input type="text" name="identity" placeholder="Friend's email or name" required aria-label="Friend's email or name">
+    <input type="text" name="identity" list="known-people" autocomplete="off" placeholder="Friend's email or name" required aria-label="Friend's email or name">
     <button type="submit" class="btn btn-ghost">Add friend</button>
   </form>
   <p class="hint">An email adds an existing account, or creates an invite link you can send them to register; any other name creates a name-only guest you can track balances with.</p>

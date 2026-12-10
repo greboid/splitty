@@ -271,7 +271,7 @@ func TestLinkGuestToAccount(t *testing.T) {
 	if got := a.nets(t, 1); !maps.Equal(got, want) {
 		t.Errorf("balances after re-saving %v, want %v", got, want)
 	}
-	if _, body := a.get(t, "/groups/1/settings"); !strings.Contains(body, "linked the guest Dave to Bob") {
+	if _, body := a.get(t, "/groups/1"); !strings.Contains(body, "linked the guest Dave to Bob") {
 		t.Error("link missing from the group's activity")
 	}
 }
@@ -345,6 +345,67 @@ func TestLinkGuestPermissions(t *testing.T) {
 	}
 	if n := a.count(t, `SELECT COUNT(*) FROM users WHERE id = 4`); n != 1 {
 		t.Error("guest was merged")
+	}
+}
+
+func TestDeleteExpenseCanBeUndone(t *testing.T) {
+	a := flatWithBob(t)
+	a.addExpense(t, 1, "payer_id_0=1&payer_amount_0=10.00&participant_2=on")
+	before := a.nets(t, 1)
+
+	loc, _ := a.postOK(t, "/expenses/1/delete", "").Location()
+	if loc.Path != "/groups/1" || loc.Query().Get("undo") != "1" {
+		t.Fatalf("delete redirected to %s", loc)
+	}
+	if _, body := a.get(t, loc.RequestURI()); !strings.Contains(body, `action="/expenses/1/restore"`) {
+		t.Error("no undo offered after deleting")
+	}
+
+	me := a.createAccount(t, "Eve", "eve@example.com")
+	a.loginAs(t, me)
+	if resp := a.post(t, "/expenses/1/restore", ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("restore by a stranger: %d, want 404", resp.StatusCode)
+	}
+
+	a.loginAs(t, 1)
+	a.postOK(t, "/expenses/1/restore", "")
+	if after := a.nets(t, 1); !maps.Equal(before, after) {
+		t.Errorf("balances after undo: %v, want %v", after, before)
+	}
+	if resp := a.post(t, "/expenses/1/restore", ""); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("restoring a live expense: %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestAddKnownPersonToAnotherGroup(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, "/groups", "name=Trip")
+	a.postOK(t, "/groups/1/members", "identity=Bob")
+
+	if _, body := a.get(t, "/groups/2"); !strings.Contains(body, `<option value="Bob (Flat)">`) {
+		t.Error("Bob is not suggested for the second group")
+	}
+	a.postOK(t, "/groups/2/members", "identity=Bob+(Flat)")
+	a.postOK(t, "/friends", "identity=Bob+(Flat)")
+	if n := a.count(t, `SELECT COUNT(*) FROM users`); n != 2 {
+		t.Errorf("%d users, want only Alice and Bob", n)
+	}
+	if n := a.count(t, `SELECT COUNT(*) FROM memberships WHERE user_id = 2`); n != 3 {
+		t.Errorf("Bob is in %d ledgers, want 3", n)
+	}
+
+	a.postOK(t, "/groups", "name=Work")
+	if _, msg := a.flash(t, "/groups/4/members", "identity=bob"); !strings.Contains(msg, "separate from Bob (Flat)") {
+		t.Errorf("adding a namesake said %q", msg)
+	}
+
+	// Labels only name people the user shares something with.
+	a.loginAs(t, a.createAccount(t, "Eve", "eve@example.com"))
+	a.postOK(t, "/friends", "identity=Bob+(Flat)")
+	if n := a.count(t, `SELECT COUNT(*) FROM memberships WHERE user_id = 2`); n != 3 {
+		t.Error("a stranger befriended Bob by label")
 	}
 }
 

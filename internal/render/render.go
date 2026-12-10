@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,8 +39,9 @@ type NavFriend struct {
 
 // Nav carries the sidebar lists for one request.
 type Nav struct {
-	Groups  []NavGroup
-	Friends []NavFriend
+	Groups     []NavGroup
+	Friends    []NavFriend
+	NotFriends []string // labels of people to suggest when adding a friend
 }
 
 // navCtxKey is the context key under which the nav middleware attaches the
@@ -63,6 +65,7 @@ type Common struct {
 	Flash       string
 	FlashKind   string // "ok" or "error"
 	InviteLink  string // a just-created invite link to show with the flash
+	UndoDelete  int64  // a just-deleted expense the flash offers to restore
 	// SecureCookies lets the sign-in pages warn that plain HTTP won't work.
 	SecureCookies bool
 	Nav           Nav    // sidebar lists; empty on anonymous pages
@@ -183,10 +186,22 @@ func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
 	if token := req.URL.Query().Get("invite"); inviteTokenRe.MatchString(token) {
 		c.InviteLink = baseURL(req) + "/invite/" + token
 	}
+	c.UndoDelete, _ = strconv.ParseInt(req.URL.Query().Get("undo"), 10, 64)
 	return c
 }
 
 var inviteTokenRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// RedirectFlash redirects to a page that shows a message.
+func RedirectFlash(w http.ResponseWriter, r *http.Request, path, flash string) {
+	http.Redirect(w, r, path+"?"+url.Values{"flash": {flash}}.Encode(), http.StatusSeeOther)
+}
+
+// RedirectDeleted redirects to a page that offers to restore an expense.
+func RedirectDeleted(w http.ResponseWriter, r *http.Request, path, flash string, expenseID int64) {
+	q := url.Values{"flash": {flash}, "undo": {strconv.FormatInt(expenseID, 10)}}
+	http.Redirect(w, r, path+"?"+q.Encode(), http.StatusSeeOther)
+}
 
 // RedirectInvite redirects to a page that shows a new invite link. Only the
 // token's hash is stored, so this is the one time the link can be shown.

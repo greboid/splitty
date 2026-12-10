@@ -725,7 +725,38 @@ func (h *Handlers) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Activity.Append(e.GroupID, e.ID, u.ID, activity.ExpenseDeleted,
 		fmt.Sprintf("%s deleted “%s”", u.Name, e.Description))
-	http.Redirect(w, r, fmt.Sprintf("/groups/%d", e.GroupID), http.StatusSeeOther)
+	render.RedirectDeleted(w, r, fmt.Sprintf("/groups/%d", e.GroupID), fmt.Sprintf("“%s” deleted.", e.Description), e.ID)
+}
+
+// Restore serves POST /expenses/{id}/restore: undo a delete.
+func (h *Handlers) Restore(w http.ResponseWriter, r *http.Request) {
+	u := h.currentUser(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		notFound(w, r, h.Render)
+		return
+	}
+	groupID, description, err := h.Store.Deleted(id)
+	if errors.Is(err, ErrNotFound) {
+		notFound(w, r, h.Render)
+		return
+	}
+	if err != nil {
+		slog.Error("load deleted expense", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if _, ok := h.memberOr404(w, r, groupID); !ok {
+		return
+	}
+	if err := h.Store.Restore(id); err != nil {
+		slog.Error("restore expense", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	h.Activity.Append(groupID, id, u.ID, activity.ExpenseRestored,
+		fmt.Sprintf("%s restored “%s”", u.Name, description))
+	render.RedirectFlash(w, r, fmt.Sprintf("/groups/%d", groupID), fmt.Sprintf("“%s” restored.", description))
 }
 
 func memberIDList(members []user.User) []int64 {
