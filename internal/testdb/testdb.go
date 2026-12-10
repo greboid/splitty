@@ -41,7 +41,7 @@ func Open(t *testing.T) *sql.DB {
 func openSQLite(t *testing.T) *sql.DB {
 	t.Helper()
 	// One connection keeps a private in-memory DB alive for this test only.
-	db, err := sql.Open("sqlite", "file::memory:")
+	db, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatal(err)
 	}

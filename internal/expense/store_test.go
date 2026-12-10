@@ -13,6 +13,11 @@ import (
 func TestInsertMergesSharesForSameUser(t *testing.T) {
 	db := testdb.Open(t)
 	s := NewStore(db)
+	if _, err := db.Exec(`
+		INSERT INTO users (id, name) VALUES (1, 'Shane'), (2, 'Bob');
+		INSERT INTO groups (id, name, created_by) VALUES (1, 'Flat', 1)`); err != nil {
+		t.Fatal(err)
+	}
 
 	e := &Expense{
 		GroupID:     1,
