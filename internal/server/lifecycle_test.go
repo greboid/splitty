@@ -347,3 +347,13 @@ func TestLinkGuestPermissions(t *testing.T) {
 		t.Error("guest was merged")
 	}
 }
+
+func TestRedirectsAreNotCached(t *testing.T) {
+	a := flatWithBob(t)
+	for _, path := range []string{"/groups/1/expenses/new", "/setup"} {
+		resp := a.get2(t, path)
+		if cc := resp.Header.Get("Cache-Control"); resp.StatusCode != http.StatusSeeOther || cc != "no-store" {
+			t.Errorf("%s: status %d, Cache-Control %q", path, resp.StatusCode, cc)
+		}
+	}
+}

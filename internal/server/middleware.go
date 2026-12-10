@@ -4,7 +4,7 @@ package server
 // outermost: a request passes the list from back to front. The effective
 // order is:
 //
-//	ErrorHandler → StripTrailingSlashes → CacheControl → Compress →
+//	ErrorHandler → StripTrailingSlashes → no-store → Compress →
 //	CrossOriginProtection (CSRF) → SetupRedirect → Headers(CSP…) → HSTS →
 //	Sessions → nav data → RealAddress → slog request log → mux
 
@@ -56,7 +56,7 @@ func (s *Server) chain(mux http.Handler) http.Handler {
 		s.needsSetup,
 		middleware.CrossOriginProtection(),
 		middleware.Compress(),
-		middleware.CacheControl(),
+		noStore,
 		middleware.StripTrailingSlashes(),
 		middleware.ErrorHandler(
 			middleware.WithErrorHandler(http.StatusNotFound, s.errorPage(404)),
@@ -65,6 +65,15 @@ func (s *Server) chain(mux http.Handler) http.Handler {
 		),
 	)
 	return middleware.Chain(middleware.WithMiddleware(mws...))(mux)
+}
+
+// noStore stops browsers keeping anything a handler doesn't mark cacheable.
+// Redirects matter most: "Add expense" leads to a different draft each time.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // needsSetup redirects every page to /setup while the database has no
