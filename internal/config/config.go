@@ -46,7 +46,7 @@ func Register(fs *flag.FlagSet) *Config {
 	fs.StringVar(&c.ReceiptAPIKey, "receipt-api-key", "", "API key sent to the receipt API (Bearer token, or x-api-key for Anthropic)")
 	fs.StringVar(&c.ReceiptModel, "receipt-model", "", "Vision model name used for receipt scanning")
 	fs.StringVar(&c.ReceiptAPIFormat, "receipt-api-format", "", "Receipt API protocol: \"openai\" (default), \"anthropic\", \"gwtype1\", \"gwtype2\" or \"gwtype3\" (workflow gateways); empty auto-detects Anthropic from the URL")
-	fs.StringVar(&c.ReceiptAPIWorkflow, "receipt-api-workflow", "", "Workflow executed on the gwtype2 or gwtype3 gateway")
+	fs.StringVar(&c.ReceiptAPIWorkflow, "receipt-api-workflow", "", "Workflow executed on the gwtype2 (name or UUID) or gwtype3 gateway")
 	fs.StringVar(&c.ReceiptAPIArgs, "receipt-api-args", "", "JSON object sent as the workflow args to the gwtype2/gwtype3 gateway (default \"{}\")")
 
 	fs.DurationVar(&c.SessionLifetime, "session-lifetime", 720*time.Hour, "How long login sessions last")

@@ -526,6 +526,38 @@ func TestScanGWTYPE2(t *testing.T) {
 	}
 }
 
+func TestScanGWTYPE2WorkflowField(t *testing.T) {
+	for workflow, field := range map[string]string{
+		"extract-receipt":                      "workflow",
+		"bb449517-7a79-4898-b572-a5ef6d30bedb": "workflow_id",
+	} {
+		t.Run(field, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := r.ParseMultipartForm(1 << 20); err != nil {
+					t.Errorf("multipart: %v", err)
+				}
+				for _, f := range []string{"workflow", "workflow_id"} {
+					want := ""
+					if f == field {
+						want = workflow
+					}
+					if got := r.FormValue(f); got != want {
+						t.Errorf("%s = %q, want %q", f, got, want)
+					}
+				}
+				w.Write([]byte(`{"workflow":"x","json":{"merchant":"Shop","total":1}}`))
+			}))
+			defer srv.Close()
+			c := NewClient(srv.URL, "", "", "gwtype2")
+			c.Workflow = workflow
+			res, err := c.Scan(context.Background(), "image/png", testPNG(t))
+			if err != nil || res.Merchant != "Shop" {
+				t.Errorf("result = %+v, err = %v", res, err)
+			}
+		})
+	}
+}
+
 func TestScanGWTYPE2NeedsWorkflow(t *testing.T) {
 	c := NewClient("http://unused", "", "", "gwtype2")
 	_, err := c.Scan(context.Background(), "image/png", testPNG(t))

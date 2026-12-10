@@ -42,7 +42,7 @@ environment variable.
 | `-receipt-api-key` | `RECEIPT_API_KEY` | *(empty)* | API key sent as `Authorization: Bearer` (and `x-api-key` for Anthropic) |
 | `-receipt-model` | `RECEIPT_MODEL` | *(empty)* | Vision model name, e.g. `gpt-4o-mini` or `claude-sonnet-4-5` |
 | `-receipt-api-format` | `RECEIPT_API_FORMAT` | *(auto)* | `openai`, `anthropic`, `gwtype1`, `gwtype2`, or `gwtype3`; auto-detects Anthropic from the URL |
-| `-receipt-api-workflow` | `RECEIPT_API_WORKFLOW` | *(empty)* | Workflow executed on the gwtype2 or gwtype3 gateway |
+| `-receipt-api-workflow` | `RECEIPT_API_WORKFLOW` | *(empty)* | Workflow executed on the gwtype2 (name or UUID) or gwtype3 gateway |
 | `-receipt-api-args` | `RECEIPT_API_ARGS` | `{}` | JSON workflow args for the gwtype2/gwtype3 gateway |
 | `-session-lifetime` | `SESSION_LIFETIME` | `720h` | Login session duration |
 | `-invite-lifetime` | `INVITE_LIFETIME` | `72h` | Invite link validity |

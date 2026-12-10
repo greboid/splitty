@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -70,7 +71,7 @@ type Client struct {
 	APIKey   string
 	Model    string
 	Format   string // resolved protocol: FormatOpenAI, FormatAnthropic or one of the FormatGWTYPE* gateways
-	Workflow string // gwtype2/gwtype3: workflow executed on the gateway
+	Workflow string // gwtype2/gwtype3: workflow executed on the gateway; gwtype2 also takes a UUID
 	Args     string // gwtype2/gwtype3: JSON object passed as the workflow args
 	HTTP     *http.Client
 }
@@ -408,6 +409,8 @@ func (c *Client) scanGWTYPE1(ctx context.Context, contentType string, data []byt
 	return ParseResult(parsed.Text)
 }
 
+var uuidPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
 // scanGWTYPE2 executes the configured workflow on an gwtype2 gateway: a multipart
 // form POST to {base}/api/execute with the receipt as a "files" part. The
 // answer is expected to be receipt JSON — bare, wrapped in a common
@@ -422,10 +425,15 @@ func (c *Client) scanGWTYPE2(ctx context.Context, contentType string, data []byt
 		return result, fmt.Errorf("receipt API args are not valid JSON: %s", truncate(args, 100))
 	}
 
+	workflowField := "workflow"
+	if uuidPattern.MatchString(c.Workflow) {
+		workflowField = "workflow_id"
+	}
+
 	form := &bytes.Buffer{}
 	mw := multipart.NewWriter(form)
 	for _, f := range []struct{ name, value string }{
-		{"workflow", c.Workflow},
+		{workflowField, c.Workflow},
 		{"client", gwtype2Client},
 		{"args", args},
 	} {
