@@ -2,16 +2,24 @@
 {{define "content"}}
 <div class="page-head">
   <div>
-    <h1>{{.Group.Name}}</h1>
+    <h1>{{.Group.Name}}{{if .Group.Archived}} <span class="tag">archived</span>{{end}}</h1>
     <p class="muted">Debts are simplified · {{money .TotalSpend}} total{{if ne .TotalSpend 0}} spend{{end}}</p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-primary" href="/groups/{{.Group.ID}}/expenses/new">Add expense</a>
+    {{if not .Group.Archived}}<a class="btn btn-primary" href="/groups/{{.Group.ID}}/expenses/new">Add expense</a>{{end}}
     <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/export.csv">Export CSV</a>
+    <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/settings">Settings</a>
   </div>
 </div>
 
-{{if .DraftID}}
+{{if .Group.Archived}}
+<div class="draft-banner">
+  <span>This group is archived, so new expenses can't be added.</span>
+  <form method="post" action="/groups/{{.Group.ID}}/unarchive" class="inline-form">
+    <button type="submit" class="btn btn-primary btn-small">Unarchive</button>
+  </form>
+</div>
+{{else if .DraftID}}
 <div class="draft-banner">
   <span>You have an unfinished expense in this group.</span>
   <span class="draft-banner-actions">
@@ -30,7 +38,7 @@
     <ul class="list">
       {{range .Members}}
       <li class="list-row">
-        <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}{{if .User.IsGuest}} <span class="tag">guest</span>{{end}}</span>
+        <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}{{if .Left}} <span class="tag">left</span>{{else if .User.IsGuest}} <span class="tag">guest</span>{{end}}</span>
         <span class="list-amount {{if lt .Net 0}}negative{{else if gt .Net 0}}positive{{end}}">
           {{if eq .Net 0}}settled up{{else if gt .Net 0}}gets {{money .Net}}{{else}}owes {{money (abs .Net)}}{{end}}
         </span>
@@ -62,10 +70,12 @@
     </div>
     <ul class="list">
       {{range .Members}}
+      {{if not .Left}}
       <li class="list-row">
         <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}</span>
         {{if not .IsYou}}{{if not .User.IsGuest}}<form method="post" action="/friends/{{.User.ID}}" class="inline-form"><button type="submit" class="btn btn-ghost btn-small" title="Expenses just between the two of you">Direct</button></form>{{end}}{{end}}
       </li>
+      {{end}}
       {{end}}
     </ul>
     {{if not .Group.IsDirect}}
@@ -95,17 +105,6 @@
       {{end}}
     </ul>
     {{end}}
-
-    <details class="settings-box">
-      <summary>Group settings</summary>
-      <form method="post" action="/groups/{{.Group.ID}}/settings">
-        <div class="field">
-          <label for="group-name">Name</label>
-          <input type="text" id="group-name" name="name" value="{{.Group.Name}}" required>
-        </div>
-        <button type="submit" class="btn btn-primary">Save settings</button>
-      </form>
-    </details>
   </section>
 </div>
 

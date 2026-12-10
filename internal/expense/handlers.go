@@ -262,6 +262,13 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	people, err := h.Store.People(e.GroupID)
+	if err != nil {
+		slog.Error("group people", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	members = withFormerMembers(members, people, e)
 	groupName, _ := h.Store.GroupName(e.GroupID, u.ID)
 	memberIDs := memberIDList(members)
 
@@ -342,6 +349,24 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 	}
 	page.Payload = buildPayload(page.Form, members, page.Symbol)
 	h.Render.Render(w, http.StatusOK, "expense-form.html", page)
+}
+
+// withFormerMembers adds people who have left the group but are part of the
+// expense, so that editing it doesn't drop their share.
+func withFormerMembers(members, people []user.User, e Expense) []user.User {
+	keep := map[int64]bool{}
+	for _, m := range members {
+		keep[m.ID] = true
+	}
+	for _, s := range e.Shares {
+		keep[s.UserID] = true
+	}
+	for _, it := range e.Items {
+		for _, id := range it.Assignees {
+			keep[id] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(people), func(p user.User) bool { return !keep[p.ID] })
 }
 
 // paymentPage is the data for editing a settle-up payment.
@@ -582,12 +607,17 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	members, ok := h.memberOr404(w, r, e.GroupID)
-	if !ok {
+	if _, ok := h.memberOr404(w, r, e.GroupID); !ok {
+		return
+	}
+	people, err := h.Store.People(e.GroupID)
+	if err != nil {
+		slog.Error("group people", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
 	names := map[int64]string{}
-	for _, m := range members {
+	for _, m := range people {
 		names[m.ID] = m.Name
 	}
 	groupName, _ := h.Store.GroupName(e.GroupID, u.ID)

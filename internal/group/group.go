@@ -19,6 +19,7 @@ type Group struct {
 	Kind      string
 	CreatedBy int64
 	CreatedAt time.Time
+	Archived  bool
 }
 
 // IsDirect reports whether this is a hidden friend ledger.

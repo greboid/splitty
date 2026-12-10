@@ -12,7 +12,8 @@ settle up.
 - **Receipt scanning** - Upload a photo (or use a camera) to save manual data 
    entry.
 - **Invite links** instead of open sign-up; 
-- **Guest members** for people without accounts.
+- **Guest members** for people without accounts, who can be linked to a real
+  account later.
 - **Installable PWA** — add it to your home screen on Android or iOS and it
   runs full-screen like a native app.
 - **CSV export** per group in a Splitwise-like shape.

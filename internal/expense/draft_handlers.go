@@ -62,6 +62,17 @@ func (h *Handlers) New(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.memberOr404(w, r, groupID); !ok {
 		return
 	}
+	archived, err := h.Store.Archived(groupID)
+	if err != nil {
+		slog.Error("archived check", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if archived {
+		// The group page explains and offers to unarchive.
+		http.Redirect(w, r, fmt.Sprintf("/groups/%d", groupID), http.StatusSeeOther)
+		return
+	}
 	d, err := h.Store.OpenDraft(u.ID, groupID)
 	if err != nil {
 		slog.Error("open draft", "error", err)
@@ -200,6 +211,15 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	form := ParseExpenseForm(r.PostForm, memberIDs)
 	e, errMsg := h.buildExpense(&form, memberIDs, d.GroupID, u.ID)
+	archived, err := h.Store.Archived(d.GroupID)
+	if err != nil {
+		slog.Error("archived check", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if archived {
+		errMsg = "This group has been archived. Unarchive it to add expenses."
+	}
 	if errMsg != "" {
 		if err := h.saveDraftForm(d.ID, r.PostForm); err != nil {
 			slog.Error("save draft", "error", err)

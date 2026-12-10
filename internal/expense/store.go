@@ -132,11 +132,24 @@ func (s *Store) SoftDelete(id int64) error {
 // package also performs, but keeps expense free of a group import (which
 // would cycle, since group pages list expenses).
 func (s *Store) MemberList(groupID int64) ([]user.User, error) {
+	return s.userList(`SELECT user_id FROM memberships WHERE group_id = ?`, groupID)
+}
+
+// People lists a group's members plus anyone who has since left but still
+// appears in its expenses.
+func (s *Store) People(groupID int64) ([]user.User, error) {
+	return s.userList(`
+		SELECT user_id FROM memberships WHERE group_id = ?
+		UNION SELECT es.user_id FROM expense_shares es JOIN expenses e ON e.id = es.expense_id WHERE e.group_id = ?
+		UNION SELECT i.user_id FROM item_shares i JOIN expense_items ei ON ei.id = i.item_id
+			JOIN expenses e ON e.id = ei.expense_id WHERE e.group_id = ?`, groupID, groupID, groupID)
+}
+
+// userList loads the users whose ids a subquery selects, ordered by name.
+func (s *Store) userList(ids string, args ...any) ([]user.User, error) {
 	rows, err := s.DB.Query(`
 		SELECT u.id, u.email, u.name, u.password_hash, u.is_guest, u.invited_by, u.created_at
-		FROM users u JOIN memberships m ON m.user_id = u.id
-		WHERE m.group_id = ?
-		ORDER BY lower(u.name)`, groupID)
+		FROM users u WHERE u.id IN (`+ids+`) ORDER BY lower(u.name)`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -153,6 +166,13 @@ func (s *Store) MemberList(groupID int64) ([]user.User, error) {
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// Archived reports whether a group is closed to new expenses.
+func (s *Store) Archived(groupID int64) (bool, error) {
+	var archived bool
+	err := s.DB.QueryRow(`SELECT archived_at IS NOT NULL FROM groups WHERE id = ?`, groupID).Scan(&archived)
+	return archived, err
 }
 
 // GroupName fetches just the group's name for headings, as the viewer should
@@ -185,7 +205,9 @@ func (s *Store) GroupIDByReceiptFile(file string) (int64, bool, error) {
 // IsMember reports whether the user can see the given expense's group.
 func (s *Store) IsMember(groupID, userID int64) (bool, error) {
 	var n int
-	err := s.DB.QueryRow(`SELECT COUNT(*) FROM memberships WHERE group_id = ? AND user_id = ?`, groupID, userID).Scan(&n)
+	err := s.DB.QueryRow(`
+		SELECT COUNT(*) FROM memberships m JOIN groups g ON g.id = m.group_id
+		WHERE m.group_id = ? AND m.user_id = ? AND g.deleted_at IS NULL`, groupID, userID).Scan(&n)
 	return n > 0, err
 }
 

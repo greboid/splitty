@@ -19,6 +19,7 @@ import (
 // All amounts are from the user's side: positive means they are owed.
 type dashboardPage struct {
 	render.Common
+	Empty    bool // nothing to show yet: no groups and no friends
 	Net      int64
 	YouOwe   int64
 	OwedYou  int64
@@ -115,7 +116,7 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 		return nil, err
 	}
 	for _, g := range groups {
-		members, err := s.Groups.Members(g.ID)
+		members, err := s.Expenses.People(g.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -127,6 +128,9 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 		if err != nil {
 			return nil, err
 		}
+		if g.Archived {
+			continue // its balances still count above
+		}
 		page.Groups = append(page.Groups, groupBalance{ID: g.ID, Name: g.Name, Net: net})
 		page.AddTo = append(page.AddTo, addTarget{Name: g.Name, URL: newExpenseURL(g.ID)})
 	}
@@ -135,6 +139,7 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 	if err != nil {
 		return nil, err
 	}
+	page.Empty = len(groups) == 0 && len(friends) == 0
 	for _, f := range friends {
 		g, err := s.Groups.DirectBetween(u.ID, f.ID)
 		if err != nil {

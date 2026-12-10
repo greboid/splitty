@@ -6,25 +6,36 @@
 
 <section class="card">
   {{if .Groups}}
-  <ul class="list">
-    {{range .Groups}}
-    <li class="list-row">
-      <div class="list-col">
-        <a class="list-main" href="/groups/{{.Group.ID}}">{{.Group.Name}}</a>
-        <span class="list-sub">{{.Members}} member{{if ne .Members 1}}s{{end}}</span>
-      </div>
-      <span class="list-amount {{if lt .YourNet 0}}negative{{else if gt .YourNet 0}}positive{{end}}">
-        {{if eq .YourNet 0}}settled up{{else}}{{moneySigned .YourNet}}{{end}}
-      </span>
-    </li>
-    {{end}}
-  </ul>
+  {{template "_group_rows" .Groups}}
   {{else}}
-  <p class="muted">You're not in any groups yet. Create your first one below.</p>
+  <p class="muted">You're not in any active groups. Create one below.</p>
   {{end}}
   <form method="post" action="/groups" class="row-form">
     <input type="text" name="name" placeholder="New group name" required aria-label="New group name">
     <button type="submit" class="btn btn-primary">Create group</button>
   </form>
 </section>
+
+{{if .Archived}}
+<section class="card">
+  <div class="card-head"><h2>Archived</h2></div>
+  {{template "_group_rows" .Archived}}
+</section>
+{{end}}
+{{end}}
+
+{{define "_group_rows"}}
+<ul class="list">
+  {{range .}}
+  <li class="list-row">
+    <div class="list-col">
+      <a class="list-main" href="/groups/{{.Group.ID}}">{{.Group.Name}}</a>
+      <span class="list-sub">{{.Members}} member{{if ne .Members 1}}s{{end}}</span>
+    </div>
+    <span class="list-amount {{if lt .YourNet 0}}negative{{else if gt .YourNet 0}}positive{{end}}">
+      {{if eq .YourNet 0}}settled up{{else}}{{moneySigned .YourNet}}{{end}}
+    </span>
+  </li>
+  {{end}}
+</ul>
 {{end}}

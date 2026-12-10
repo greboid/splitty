@@ -94,6 +94,13 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /groups/{id}/invites/{invite}/renew", authed(http.HandlerFunc(s.GroupH.RenewInvite)))
 	mux.Handle("POST /groups/{id}/invites/{invite}/revoke", authed(http.HandlerFunc(s.GroupH.RevokeInvite)))
 	mux.Handle("POST /groups/{id}/settings", authed(http.HandlerFunc(s.GroupH.Settings)))
+	mux.Handle("GET /groups/{id}/settings", authed(http.HandlerFunc(s.GroupH.SettingsPage)))
+	mux.Handle("POST /groups/{id}/archive", authed(s.GroupH.Archive(true)))
+	mux.Handle("POST /groups/{id}/unarchive", authed(s.GroupH.Archive(false)))
+	mux.Handle("POST /groups/{id}/leave", authed(http.HandlerFunc(s.GroupH.Leave)))
+	mux.Handle("POST /groups/{id}/delete", authed(http.HandlerFunc(s.GroupH.DeleteGroup)))
+	mux.Handle("POST /groups/{id}/members/{user}/remove", authed(http.HandlerFunc(s.GroupH.RemoveMember)))
+	mux.Handle("POST /guests/{id}/link", authed(http.HandlerFunc(s.linkGuest)))
 	mux.Handle("POST /groups/{id}/settle", authed(http.HandlerFunc(s.GroupH.Settle)))
 	mux.Handle("GET /groups/{id}/export.csv", authed(http.HandlerFunc(s.exportCSV)))
 	mux.Handle("GET /groups/{id}/expenses/new", authed(http.HandlerFunc(s.ExpenseH.New)))
@@ -294,6 +301,7 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		YouOwe   int64
 		OwesYou  int64
 		Settle   group.SettleForm
+		Link     group.LinkForm
 		Invite   *auth.Invite // the user's pending invite for this friend
 		Expenses []expenseRow
 		Activity []activity.Entry
@@ -305,6 +313,7 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		OwesYou: owesYou,
 		Settle: group.NewSettleForm(g.ID, u.ID, []user.User{*u, friend},
 			balance.Simplify(bexp), r.URL.Query()),
+		Link:     group.LinkForm{GuestID: friend.ID, Name: friend.Name, Email: friend.Email},
 		Invite:   invite,
 		Expenses: rows,
 		Activity: s.groupActivity(g.ID),
@@ -362,7 +371,7 @@ func (s *Server) exportCSV(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	members, err := s.Groups.Members(g.ID)
+	members, err := s.Expenses.People(g.ID)
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -508,14 +517,17 @@ func (s *Server) inviteFriend(w http.ResponseWriter, r *http.Request, u *user.Us
 	}
 }
 
+func (s *Server) replaceFriendInvite(email string, createdBy int64) (token string, err error) {
+	if err := s.Invites.RevokeEmail(email, 0, createdBy); err != nil {
+		return "", err
+	}
+	return s.Invites.Create(email, 0, createdBy)
+}
+
 // createFriendInvite replaces any earlier invite the user made for the friend
 // and redirects to the friend page showing the new link.
 func (s *Server) createFriendInvite(w http.ResponseWriter, r *http.Request, u *user.User, friend user.User) bool {
-	err := s.Invites.RevokeEmail(friend.Email, 0, u.ID)
-	var token string
-	if err == nil {
-		token, err = s.Invites.Create(friend.Email, 0, u.ID)
-	}
+	token, err := s.replaceFriendInvite(friend.Email, u.ID)
 	if err != nil {
 		slog.Error("create friend invite", "error", err)
 		http.Error(w, "database error", http.StatusInternalServerError)

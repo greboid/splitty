@@ -1,0 +1,81 @@
+{{define "title"}}{{.Group.Name}} settings{{end}}
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p class="muted">{{.Group.Name}}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="/groups/{{.Group.ID}}">← Back to group</a>
+  </div>
+</div>
+
+<section class="card">
+  <form method="post" action="/groups/{{.Group.ID}}/settings">
+    <div class="field">
+      <label for="group-name">Group name</label>
+      <input type="text" id="group-name" name="name" value="{{.Group.Name}}" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Save name</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Members</h2></div>
+  <ul class="list">
+    {{range .Members}}
+    <li class="member">
+      <div class="person-head">
+        <span class="list-main">{{.User.Name}}{{if .IsYou}} <span class="tag">you</span>{{end}}{{if .User.IsGuest}} <span class="tag">{{if .User.Email}}invited{{else}}guest{{end}}</span>{{end}}</span>
+        {{if ne .Net 0}}
+        <span class="list-amount {{if lt .Net 0}}negative{{else}}positive{{end}}">{{if lt .Net 0}}owes {{money (abs .Net)}}{{else}}gets {{money .Net}}{{end}}</span>
+        {{else if not .IsYou}}
+        <form method="post" action="/groups/{{$.Group.ID}}/members/{{.User.ID}}/remove" class="inline-form js-confirm" data-confirm="Remove {{.User.Name}} from {{$.Group.Name}}? Their past expenses stay.">
+          <button type="submit" class="btn btn-danger btn-small">Remove</button>
+        </form>
+        {{end}}
+      </div>
+      {{if .User.IsGuest}}{{template "_link_guest" .Link}}{{end}}
+    </li>
+    {{end}}
+  </ul>
+  <p class="hint">People can be removed once their balance here is settled.</p>
+</section>
+
+<section class="card">
+  <div class="setting">
+    <div>
+      <h2>{{if .Group.Archived}}Unarchive{{else}}Archive{{end}}</h2>
+      <p class="hint">{{if .Group.Archived}}Puts the group back in everyone's sidebar and allows new expenses.{{else}}For everyone: hides the group from the sidebar and stops new expenses. Balances still count and can be settled, and you can undo it at any time.{{end}}</p>
+    </div>
+    <form method="post" action="/groups/{{.Group.ID}}/{{if .Group.Archived}}unarchive{{else}}archive{{end}}">
+      <button type="submit" class="btn btn-ghost">{{if .Group.Archived}}Unarchive{{else}}Archive{{end}}</button>
+    </form>
+  </div>
+
+  <div class="setting">
+    <div>
+      <h2>Leave</h2>
+      <p class="hint">{{if ne .YourNet 0}}You need to settle your balance first.{{else}}You'll lose access until someone adds you back. Your past expenses stay.{{end}}</p>
+    </div>
+    {{if eq .YourNet 0}}
+    <form method="post" action="/groups/{{.Group.ID}}/leave" class="js-confirm" data-confirm="Leave {{.Group.Name}}?">
+      <button type="submit" class="btn btn-danger">Leave group</button>
+    </form>
+    {{end}}
+  </div>
+
+  <div class="setting">
+    <div>
+      <h2>Delete</h2>
+      <p class="hint">{{if .CanDelete}}Removes the group, its expenses and any unsettled balances for everyone.{{else}}Only the person who created the group can delete it.{{end}}</p>
+    </div>
+    {{if .CanDelete}}
+    <form method="post" action="/groups/{{.Group.ID}}/delete" class="row-form">
+      <input type="text" name="confirm" placeholder="Type “{{.Group.Name}}”" required autocomplete="off" aria-label="Type the group name to confirm">
+      <button type="submit" class="btn btn-danger">Delete group</button>
+    </form>
+    {{end}}
+  </div>
+</section>
+{{end}}

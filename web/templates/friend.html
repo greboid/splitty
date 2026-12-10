@@ -33,6 +33,8 @@
 
 <section class="card">{{template "_settle" .Settle}}</section>
 
+{{if .Friend.IsGuest}}<section class="card">{{template "_link_guest" .Link}}</section>{{end}}
+
 <section class="card">
   <div class="card-head"><h2>Expenses</h2></div>
   {{if .Expenses}}

@@ -80,6 +80,11 @@ func (s *Store) UpdateCredentials(id int64, name, email, passwordHash string) er
 	return err
 }
 
+func (s *Store) SetEmail(id int64, email string) error {
+	_, err := s.DB.Exec(`UPDATE users SET email = ? WHERE id = ?`, nullString(email), id)
+	return err
+}
+
 func (s *Store) UpdateName(id int64, name string) error {
 	_, err := s.DB.Exec(`UPDATE users SET name = ? WHERE id = ?`, name, id)
 	return err

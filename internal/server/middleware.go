@@ -107,6 +107,9 @@ func (s *Server) withNav(next http.Handler) http.Handler {
 				slog.Error("nav groups", "error", err)
 			}
 			for _, g := range groups {
+				if g.Archived {
+					continue
+				}
 				nav.Groups = append(nav.Groups, render.NavGroup{ID: g.ID, Name: g.Name})
 			}
 			friends, err := s.Groups.Friends(u.ID)

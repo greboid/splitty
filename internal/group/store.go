@@ -14,11 +14,11 @@ type Store struct{ DB *sql.DB }
 
 func NewStore(db *sql.DB) *Store { return &Store{DB: db} }
 
-const groupColumns = `id, name, kind, created_by, created_at`
+const groupColumns = `id, name, kind, created_by, created_at, archived_at IS NOT NULL`
 
 func scanGroup(s interface{ Scan(...any) error }) (Group, error) {
 	var g Group
-	err := s.Scan(&g.ID, &g.Name, &g.Kind, &g.CreatedBy, &g.CreatedAt)
+	err := s.Scan(&g.ID, &g.Name, &g.Kind, &g.CreatedBy, &g.CreatedAt, &g.Archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return g, ErrNotFound
 	}
@@ -26,7 +26,7 @@ func scanGroup(s interface{ Scan(...any) error }) (Group, error) {
 }
 
 func (s *Store) ByID(id int64) (Group, error) {
-	return scanGroup(s.DB.QueryRow(`SELECT `+groupColumns+` FROM groups WHERE id = ?`, id))
+	return scanGroup(s.DB.QueryRow(`SELECT `+groupColumns+` FROM groups WHERE id = ? AND deleted_at IS NULL`, id))
 }
 
 // GroupName is the narrow lookup the auth invite flow uses.
@@ -51,7 +51,7 @@ func (s *Store) ForUser(userID int64) ([]Group, error) {
 	rows, err := s.DB.Query(`
 		SELECT `+groupColumns+` FROM groups g
 		JOIN memberships m ON m.group_id = g.id
-		WHERE m.user_id = ? AND g.kind = 'group'
+		WHERE m.user_id = ? AND g.kind = 'group' AND g.deleted_at IS NULL
 		ORDER BY lower(g.name)`, userID)
 	if err != nil {
 		return nil, err
@@ -142,7 +142,9 @@ func (s *Store) Members(groupID int64) ([]user.User, error) {
 
 func (s *Store) IsMember(groupID, userID int64) (bool, error) {
 	var n int
-	err := s.DB.QueryRow(`SELECT COUNT(*) FROM memberships WHERE group_id = ? AND user_id = ?`, groupID, userID).Scan(&n)
+	err := s.DB.QueryRow(`
+		SELECT COUNT(*) FROM memberships m JOIN groups g ON g.id = m.group_id
+		WHERE m.group_id = ? AND m.user_id = ? AND g.deleted_at IS NULL`, groupID, userID).Scan(&n)
 	return n > 0, err
 }
 
@@ -165,7 +167,7 @@ func (s *Store) ShareGroup(a, b int64) (bool, error) {
 		SELECT COUNT(*) FROM groups g
 		JOIN memberships m1 ON m1.group_id = g.id AND m1.user_id = ?
 		JOIN memberships m2 ON m2.group_id = g.id AND m2.user_id = ?
-		WHERE g.kind = 'group'`, a, b).Scan(&n)
+		WHERE g.kind = 'group' AND g.deleted_at IS NULL`, a, b).Scan(&n)
 	return n > 0, err
 }
 

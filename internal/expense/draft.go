@@ -77,13 +77,14 @@ func (s *Store) FindDraft(userID, groupID int64) (Draft, bool, error) {
 }
 
 // DraftsForUser lists the user's drafts worth resuming, newest first, in
-// groups they still belong to.
+// open groups they still belong to.
 func (s *Store) DraftsForUser(userID int64) ([]Draft, error) {
 	rows, err := s.DB.Query(`
 		SELECT d.id, d.user_id, d.group_id, d.form_body, d.receipt_file, d.created_at, d.updated_at
 		FROM expense_drafts d
 		JOIN memberships m ON m.group_id = d.group_id AND m.user_id = d.user_id
-		WHERE d.user_id = ?
+		JOIN groups g ON g.id = d.group_id
+		WHERE d.user_id = ? AND g.archived_at IS NULL AND g.deleted_at IS NULL
 		ORDER BY d.updated_at DESC`, userID)
 	if err != nil {
 		return nil, err

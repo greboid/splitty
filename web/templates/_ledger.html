@@ -65,7 +65,7 @@
 <ul class="activity-list">
   {{range .}}
   <li class="activity-row">
-    <span class="activity-icon icon-{{.Type}}" aria-hidden="true">{{if eq .Type "payment_added"}}⇄{{else if eq .Type "expense_deleted"}}✕{{else if eq .Type "group_created"}}☆{{else if eq .Type "joined_group"}}☺{{else if eq .Type "member_added"}}+{{else if eq .Type "expense_updated"}}✎{{else}}≡{{end}}</span>
+    <span class="activity-icon icon-{{.Type}}" aria-hidden="true">{{if eq .Type "payment_added"}}⇄{{else if eq .Type "expense_deleted"}}✕{{else if eq .Type "group_created"}}☆{{else if eq .Type "joined_group"}}☺{{else if eq .Type "member_added"}}+{{else if eq .Type "member_left"}}−{{else if eq .Type "guest_linked"}}☺{{else if or (eq .Type "expense_updated") (eq .Type "group_changed")}}✎{{else}}≡{{end}}</span>
     <div class="activity-body">
       <span class="activity-detail">{{if .ExpenseID}}<a href="/expenses/{{.ExpenseID}}">{{.Detail}}</a>{{else}}{{.Detail}}{{end}}</span>
       <span class="activity-meta">
@@ -75,4 +75,19 @@
   </li>
   {{end}}
 </ul>
+{{end}}
+
+{{define "_link_guest"}}
+<details class="link-guest">
+  <summary>Link to an account</summary>
+  <form method="post" action="/guests/{{.GuestID}}/link" class="js-confirm"
+        data-confirm="Link {{.Name}} to this person? If they already have an account, {{.Name}}'s expenses move to it and this can't be undone.">
+    {{if .GroupID}}<input type="hidden" name="group" value="{{.GroupID}}">{{end}}
+    <div class="row-form">
+      <input type="email" name="email" value="{{.Email}}" placeholder="Their email" required aria-label="Email for {{.Name}}">
+      <button type="submit" class="btn btn-secondary">Link</button>
+    </div>
+    <p class="hint">If they have an account, {{.Name}}'s expenses and balances move to it. If not, you get an invite link that lets them take over as {{.Name}}.</p>
+  </form>
+</details>
 {{end}}

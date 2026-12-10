@@ -62,6 +62,7 @@ type memberRow struct {
 	YouOwe  int64 // current user owes this member
 	OwesYou int64 // this member owes the current user
 	IsYou   bool
+	Left    bool // no longer a member, but has a balance
 }
 
 type groupPage struct {
@@ -115,7 +116,7 @@ func (h *Handlers) List(w http.ResponseWriter, r *http.Request) {
 		YourNet int64
 		Members int
 	}
-	var rows []groupRow
+	var rows, archived []groupRow
 	for _, g := range groups {
 		row := groupRow{Group: g}
 		if brows, err := h.Expenses.BalanceRows(g.ID); err == nil {
@@ -130,12 +131,17 @@ func (h *Handlers) List(w http.ResponseWriter, r *http.Request) {
 			slog.Error("count members", "error", err)
 		}
 		row.Members = len(ids)
-		rows = append(rows, row)
+		if g.Archived {
+			archived = append(archived, row)
+		} else {
+			rows = append(rows, row)
+		}
 	}
 	h.Render.Render(w, http.StatusOK, "groups.html", struct {
 		render.Common
-		Groups []groupRow
-	}{Common: h.common(r, u), Groups: rows})
+		Groups   []groupRow
+		Archived []groupRow
+	}{Common: h.common(r, u), Groups: rows, Archived: archived})
 }
 
 // Create serves POST /groups.
@@ -210,7 +216,20 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	bexp := BalanceExpenses(expenses)
 	net := balance.Net(bexp)
 	pairwise := balance.Pairwise(bexp)
-	names := nameMap(members)
+	people, err := h.Expenses.People(g.ID)
+	if err != nil {
+		slog.Error("group people", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	names := nameMap(people)
+	isMember := nameMap(members)
+	for _, p := range people {
+		// Editing an old expense can give someone who left a balance again.
+		if _, ok := isMember[p.ID]; !ok && net[p.ID] != 0 {
+			members = append(members, p)
+		}
+	}
 
 	page := groupPage{Common: h.common(r, u), Group: g}
 	page.TotalSpend = 0
@@ -222,6 +241,8 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 
 	for _, m := range members {
 		row := memberRow{User: m, Net: net[m.ID], IsYou: m.ID == u.ID}
+		_, current := isMember[m.ID]
+		row.Left = !current
 		// Pairwise position between the current user and this member.
 		for _, d := range pairwise {
 			if d.From == u.ID && d.To == m.ID {
@@ -349,7 +370,7 @@ func (h *Handlers) AddMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Name-only guest: reuse a guest with that name in this group, else create.
+	// Name-only guest: reuse a guest with that name from this group, else create.
 	if _, err := h.findOrCreateGuest(g.ID, ident, u.ID); err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -358,15 +379,16 @@ func (h *Handlers) AddMember(w http.ResponseWriter, r *http.Request) {
 	redirectFlash(w, r, back, ident+" has been added to the group.", "ok")
 }
 
-// findOrCreateGuest adds a name-only member, avoiding duplicates per group.
+// findOrCreateGuest adds a name-only member, avoiding duplicates per group and
+// bringing back a guest who was removed.
 func (h *Handlers) findOrCreateGuest(groupID int64, name string, invitedBy int64) (int64, error) {
-	members, err := h.Store.Members(groupID)
+	people, err := h.Expenses.People(groupID)
 	if err != nil {
 		return 0, err
 	}
-	for _, m := range members {
-		if m.IsGuest && strings.EqualFold(m.Name, name) {
-			return m.ID, nil
+	for _, p := range people {
+		if p.IsGuest && strings.EqualFold(p.Name, name) {
+			return p.ID, h.Store.AddMember(groupID, p.ID)
 		}
 	}
 	guest := user.User{Name: name, IsGuest: true,
@@ -484,11 +506,18 @@ func (h *Handlers) Settle(w http.ResponseWriter, r *http.Request) {
 		redirectFlash(w, r, groupURL(g.ID), "The payer and the recipient must be different people.", "error")
 		return
 	}
-	if ok, _ := h.Store.IsMember(g.ID, fromID); !ok {
+	people, err := h.Expenses.People(g.ID)
+	if err != nil {
+		slog.Error("group people", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	names := nameMap(people)
+	if _, ok := names[fromID]; !ok {
 		redirectFlash(w, r, groupURL(g.ID), "The payer must be a group member.", "error")
 		return
 	}
-	if ok, _ := h.Store.IsMember(g.ID, toID); !ok {
+	if _, ok := names[toID]; !ok {
 		redirectFlash(w, r, groupURL(g.ID), "The recipient must be a group member.", "error")
 		return
 	}
@@ -501,8 +530,6 @@ func (h *Handlers) Settle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	members, _ := h.Store.Members(g.ID)
-	names := nameMap(members)
 	e := &expense.Expense{
 		GroupID:     g.ID,
 		Description: expense.PaymentDescription(names[fromID], names[toID]),

@@ -15,6 +15,9 @@ const (
 	ExpenseDeleted = "expense_deleted"
 	PaymentAdded   = "payment_added"
 	JoinedGroup    = "joined_group"
+	MemberLeft     = "member_left"
+	GroupChanged   = "group_changed"
+	GuestLinked    = "guest_linked"
 )
 
 type Entry struct {
@@ -51,7 +54,9 @@ func (s *Store) ForGroup(groupID int64, limit int) ([]Entry, error) {
 
 // ForUser returns the newest entries across every group the user belongs to.
 func (s *Store) ForUser(userID int64, limit int) ([]Entry, error) {
-	return s.query(`WHERE a.group_id IS NULL OR a.group_id IN (SELECT group_id FROM memberships WHERE user_id = ?)`, userID, userID, limit)
+	return s.query(`WHERE a.group_id IS NULL OR a.group_id IN (
+		SELECT m.group_id FROM memberships m JOIN groups mg ON mg.id = m.group_id
+		WHERE m.user_id = ? AND mg.deleted_at IS NULL)`, userID, userID, limit)
 }
 
 // query names direct ledgers after the member who isn't viewerID.
