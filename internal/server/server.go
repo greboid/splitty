@@ -18,16 +18,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/greboid/splitpayments/internal/activity"
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/balance"
-	"github.com/greboid/splitpayments/internal/config"
-	"github.com/greboid/splitpayments/internal/expense"
-	"github.com/greboid/splitpayments/internal/group"
-	"github.com/greboid/splitpayments/internal/receipt"
-	"github.com/greboid/splitpayments/internal/render"
-	"github.com/greboid/splitpayments/internal/user"
-	"github.com/greboid/splitpayments/web"
+	"github.com/greboid/splitty/internal/activity"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/balance"
+	"github.com/greboid/splitty/internal/config"
+	"github.com/greboid/splitty/internal/expense"
+	"github.com/greboid/splitty/internal/group"
+	"github.com/greboid/splitty/internal/receipt"
+	"github.com/greboid/splitty/internal/render"
+	"github.com/greboid/splitty/internal/user"
+	"github.com/greboid/splitty/web"
 )
 
 type Server struct {

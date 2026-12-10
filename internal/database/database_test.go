@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/greboid/splitpayments/internal/database"
-	"github.com/greboid/splitpayments/internal/testdb"
+	"github.com/greboid/splitty/internal/database"
+	"github.com/greboid/splitty/internal/testdb"
 )
 
 func TestMigrate(t *testing.T) {

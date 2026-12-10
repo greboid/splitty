@@ -2,5 +2,5 @@ data/
 *.db
 *.db-wal
 *.db-shm
-/splitpayments
+/splitty
 test

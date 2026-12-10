@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/testdb"
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/testdb"
+	"github.com/greboid/splitty/internal/user"
 )
 
 // fakeLLM asserts the OpenAI-compatible request shape and returns a canned
@@ -465,7 +465,7 @@ func fakeGWTYPE2(t *testing.T, response []byte) *httptest.Server {
 		if form["workflow"] != "extract-receipt" {
 			t.Errorf("workflow = %q", form["workflow"])
 		}
-		if form["client"] != "splitpayments" {
+		if form["client"] != "splitty" {
 			t.Errorf("client = %q", form["client"])
 		}
 		if !json.Valid([]byte(form["args"])) {
@@ -594,7 +594,7 @@ func fakeGWTYPE3(t *testing.T, output any) *httptest.Server {
 		if err := json.Unmarshal(body["args"], &args); err != nil || len(args) != 0 {
 			t.Errorf("args = %s, want an empty JSON object", body["args"])
 		}
-		if got := string(body["caller"]); got != `"splitpayments"` {
+		if got := string(body["caller"]); got != `"splitty"` {
 			t.Errorf("caller = %s", got)
 		}
 		var files []struct {

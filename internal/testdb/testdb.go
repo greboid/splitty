@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/greboid/splitpayments/internal/database"
+	"github.com/greboid/splitty/internal/database"
 )
 
 var openCount atomic.Int64

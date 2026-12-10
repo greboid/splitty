@@ -1,4 +1,4 @@
-# Splitpayments
+# Splitty
 
 A self-hosted [Splitwise](https://www.splitwise.com) alternative.
 Track shared expenses with groups and friends, split them and 
@@ -34,7 +34,7 @@ environment variable.
 |---|---|---|---|
 | `-listen` | `LISTEN` | `:8080` | HTTP listen address |
 | `-db-driver` | `DB_DRIVER` | *(auto)* | Database backend: `sqlite` (also `sqlite3`) or `postgres` (also `pg`/`postgresql`); empty auto-detects from `-database` |
-| `-database` | `DATABASE` | `data/splitpayments.db` | For SQLite, the database file path (receipt images are stored in it too); for Postgres, a libpq-style connection string |
+| `-database` | `DATABASE` | `data/splitty.db` | For SQLite, the database file path (receipt images are stored in it too); for Postgres, a libpq-style connection string |
 | `-static-dir` | `STATIC_DIR` | *(embedded)* | Serve assets from disk instead (dev) |
 | `-currency` | `CURRENCY` | `GBP` | Install-wide ISO 4217 currency code |
 | `-currency-symbol` | `CURRENCY_SYMBOL` | `£` | Symbol used in templates and the JS formatter |
@@ -61,7 +61,7 @@ is created automatically on first start; the database itself must already
 exist:
 
 ```sh
-splitpayments -database 'postgres://user:password@db:5432/splitpayments'
+splitty -database 'postgres://user:password@db:5432/splitty'
 ```
 
 TLS follows libpq's `prefer` behaviour when the connection string names no

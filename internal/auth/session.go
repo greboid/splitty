@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/user"
 )
 
 const sessionCookie = "sp_session"

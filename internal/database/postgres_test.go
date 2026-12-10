@@ -29,7 +29,7 @@ func TestResolveDriver(t *testing.T) {
 		name, driver, dsn, want string
 		wantErr                 bool
 	}{
-		{"empty dsn defaults to sqlite", "", "data/splitpayments.db", "sqlite", false},
+		{"empty dsn defaults to sqlite", "", "data/splitty.db", "sqlite", false},
 		{"url detected", "", "postgres://splitty:splitty@db:5432/splitty", "postgres", false},
 		{"postgresql url detected", "", "postgresql://db/splitty", "postgres", false},
 		{"key/value detected", "", "host=db user=splitty password=splitty dbname=splitty", "postgres", false},

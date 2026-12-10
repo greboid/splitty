@@ -1,4 +1,4 @@
-// Shared helpers for the Splitpayments client modules.
+// Shared helpers for the Splitty client modules.
 
 export const symbol = document.documentElement.dataset.symbol || '£';
 

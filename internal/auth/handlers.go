@@ -15,8 +15,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/greboid/splitpayments/internal/render"
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/render"
+	"github.com/greboid/splitty/internal/user"
 )
 
 // GroupSource is the slice of the group store the invite flow needs.

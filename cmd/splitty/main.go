@@ -1,4 +1,4 @@
-// Command splitpayments is a self-hosted Splitwise alternative: groups,
+// Command splitty is a self-hosted Splitwise alternative: groups,
 // expenses in five split modes, settle-up payments, balances, an activity
 // feed and LLM-powered receipt scanning.
 package main
@@ -18,18 +18,18 @@ import (
 	"github.com/csmith/envflag/v2"
 	"github.com/csmith/slogflags"
 
-	"github.com/greboid/splitpayments/internal/activity"
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/config"
-	"github.com/greboid/splitpayments/internal/database"
-	"github.com/greboid/splitpayments/internal/expense"
-	"github.com/greboid/splitpayments/internal/group"
-	"github.com/greboid/splitpayments/internal/receipt"
-	"github.com/greboid/splitpayments/internal/render"
-	"github.com/greboid/splitpayments/internal/server"
-	"github.com/greboid/splitpayments/internal/user"
-	"github.com/greboid/splitpayments/internal/version"
-	"github.com/greboid/splitpayments/web"
+	"github.com/greboid/splitty/internal/activity"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/config"
+	"github.com/greboid/splitty/internal/database"
+	"github.com/greboid/splitty/internal/expense"
+	"github.com/greboid/splitty/internal/group"
+	"github.com/greboid/splitty/internal/receipt"
+	"github.com/greboid/splitty/internal/render"
+	"github.com/greboid/splitty/internal/server"
+	"github.com/greboid/splitty/internal/user"
+	"github.com/greboid/splitty/internal/version"
+	"github.com/greboid/splitty/web"
 )
 
 func main() {

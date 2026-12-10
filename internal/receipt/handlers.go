@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/expense"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/expense"
 )
 
 type Handlers struct {

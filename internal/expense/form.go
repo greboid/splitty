@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/greboid/splitpayments/internal/money"
+	"github.com/greboid/splitty/internal/money"
 )
 
 type FormPayer struct {

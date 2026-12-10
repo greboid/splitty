@@ -1,4 +1,4 @@
-module github.com/greboid/splitpayments
+module github.com/greboid/splitty
 
 go 1.27.0
 

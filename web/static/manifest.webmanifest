@@ -1,6 +1,6 @@
 {
-  "name": "Splitpayments",
-  "short_name": "Splitpayments",
+  "name": "Splitty",
+  "short_name": "Splitty",
   "description": "Track shared expenses with groups, friends and direct ledgers.",
   "id": "/",
   "start_url": "/",

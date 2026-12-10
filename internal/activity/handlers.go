@@ -6,8 +6,8 @@ package activity
 import (
 	"net/http"
 
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/render"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/render"
 )
 
 // Handler serves GET /activity, the global feed for the logged-in user.

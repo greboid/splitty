@@ -1,22 +1,10 @@
-{{define "_topbar"}}
-<header class="topbar">
-  <div class="topbar-inner">
-    {{if .LoggedIn}}<button type="button" class="nav-toggle" aria-controls="sidebar" aria-expanded="false">☰<span class="visually-hidden">Menu</span></button>{{end}}
-    <a class="brand" href="/">Splitpayments</a>
-    {{if .LoggedIn}}
-    <div class="topbar-user">
-      <span class="user-chip">{{.CurrentUser.Name}}{{if .CurrentUser.IsGuest}} (guest){{end}}</span>
-      <form method="post" action="/logout" class="inline-form">
-        <button type="submit" class="btn btn-ghost btn-small">Log out</button>
-      </form>
-    </div>
-    {{end}}
-  </div>
-</header>
+{{define "_brand"}}
+<a class="brand" href="/"><img src="{{static "/favicon.svg"}}" alt="" width="40" height="40">Splitty</a>
 {{end}}
 
 {{define "_sidebar"}}
 <aside class="sidebar" id="sidebar">
+  {{template "_brand" .}}
   <nav class="sidenav" aria-label="Main">
     <a class="sidenav-link" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Dashboard</a>
     <a class="sidenav-link" href="/activity"{{if eq .Path "/activity"}} aria-current="page"{{end}}>Activity</a>
@@ -66,7 +54,15 @@
     {{end}}
   </div>
 
-  {{if .Version}}<div class="sidenav-version">{{.Version}}</div>{{end}}
+  <div class="sidenav-footer">
+    <div class="sidenav-user">
+      <span class="user-chip">{{.CurrentUser.Name}}{{if .CurrentUser.IsGuest}} (guest){{end}}</span>
+      <form method="post" action="/logout" class="inline-form">
+        <button type="submit" class="btn btn-ghost btn-small">Log out</button>
+      </form>
+    </div>
+    {{if .Version}}<div class="sidenav-version">{{.Version}}</div>{{end}}
+  </div>
 </aside>
 {{end}}
 

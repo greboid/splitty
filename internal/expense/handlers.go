@@ -13,11 +13,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/greboid/splitpayments/internal/activity"
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/money"
-	"github.com/greboid/splitpayments/internal/render"
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/activity"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/money"
+	"github.com/greboid/splitty/internal/render"
+	"github.com/greboid/splitty/internal/user"
 )
 
 type Handlers struct {

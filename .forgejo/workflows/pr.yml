@@ -13,5 +13,5 @@ jobs:
       - uses: actions/toolkit/go-test@master
       - uses: actions/toolkit/go-build@master
         with:
-          packages: ./cmd/splitpayments
+          packages: ./cmd/splitty
       - uses: actions/toolkit/docker-build@master

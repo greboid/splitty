@@ -15,7 +15,7 @@ if ('serviceWorker' in navigator) {
 
 const forms = document.querySelectorAll('form.js-confirm[data-confirm]');
 
-// Mobile drawer: the sidebar slides in behind the topbar ☰ toggle.
+// Mobile drawer: the sidebar slides in behind the ☰ toggle.
 const sidebar = document.getElementById('sidebar');
 const navToggle = document.querySelector('.nav-toggle');
 const backdrop = document.getElementById('backdrop');

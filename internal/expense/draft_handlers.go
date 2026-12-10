@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/greboid/splitpayments/internal/activity"
-	"github.com/greboid/splitpayments/internal/money"
+	"github.com/greboid/splitty/internal/activity"
+	"github.com/greboid/splitty/internal/money"
 )
 
 // draftOr404 loads a draft the current user owns, in a group they still

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/user"
 )
 
 var ErrNotFound = errors.New("group not found")

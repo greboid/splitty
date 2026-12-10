@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/user"
 )
 
 // withUser attaches the logged-in user to the request context.

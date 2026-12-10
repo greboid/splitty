@@ -6,7 +6,7 @@ package balance
 import (
 	"sort"
 
-	"github.com/greboid/splitpayments/internal/money"
+	"github.com/greboid/splitty/internal/money"
 )
 
 // Share is one participant's stake in one expense: what they paid and what

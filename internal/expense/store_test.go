@@ -3,7 +3,7 @@ package expense
 import (
 	"testing"
 
-	"github.com/greboid/splitpayments/internal/testdb"
+	"github.com/greboid/splitty/internal/testdb"
 )
 
 // Shares must land one-row-per-user carrying both sides. The old settle-up

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/greboid/splitpayments/internal/money"
+	"github.com/greboid/splitty/internal/money"
 )
 
 // PayerInput is one payer row from the form.

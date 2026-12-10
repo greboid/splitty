@@ -17,8 +17,8 @@ import (
 
 	"github.com/csmith/middleware"
 
-	"github.com/greboid/splitpayments/internal/auth"
-	"github.com/greboid/splitpayments/internal/render"
+	"github.com/greboid/splitty/internal/auth"
+	"github.com/greboid/splitty/internal/render"
 )
 
 // chain assembles the middleware stack around the mux.

@@ -59,10 +59,10 @@ const (
 	anthropicVersion = "2023-06-01"
 
 	// gwtype2 form fields: the gateway runs named workflows on uploaded files.
-	gwtype2Client = "splitpayments"
+	gwtype2Client = "splitty"
 
 	// gwtype3 caller field: free text kept on the gateway's log row.
-	gwtype3Caller = "splitpayments"
+	gwtype3Caller = "splitty"
 )
 
 // Client talks to a vision endpoint for receipt scanning.
@@ -382,7 +382,7 @@ func (c *Client) scanGWTYPE1(ctx context.Context, contentType string, data []byt
 		Schema:      receiptSchema,
 		MaxTokens:   2000,
 		Temperature: 0,
-		Caller:      "splitpayments",
+		Caller:      "splitty",
 	}
 
 	respBody, err := c.postJSON(ctx, c.BaseURL+"/chat", req)

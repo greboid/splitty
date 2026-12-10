@@ -1,7 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#3b6ef6"/>
-  <g fill="#ffffff">
-    <path d="M88 173 H336 V134 L424 196 L336 258 V219 H88 Z"/>
-    <path d="M424 293 H176 V254 L88 316 L176 378 V293 H424 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="220 260 800 800" width="800" height="800" role="img" aria-labelledby="title desc">
+  <title id="title">Splitty icon</title>
+  <desc id="desc">Three overlapping receipts with three colourful people, on a transparent background.</desc>
+  <defs>
+    <linearGradient id="backLeft" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#D5E8E5"/><stop offset="1" stop-color="#A8CDCA"/>
+    </linearGradient>
+    <linearGradient id="backRight" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#D9EEEA"/><stop offset="1" stop-color="#B2D7D2"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#FFFEFC"/><stop offset="1" stop-color="#F5F6F2"/>
+    </linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#AAA0EC"/><stop offset="1" stop-color="#9387DB"/>
+    </linearGradient>
+    <linearGradient id="peach" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FFB46B"/><stop offset="1" stop-color="#FFA04B"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#13AAA5"/><stop offset="1" stop-color="#079A98"/>
+    </linearGradient>
+  </defs>
+  <!-- Rear receipts -->
+  <path fill="url(#backLeft)" d="M330 433 533 397 Q575 390 583 433 L649 801 Q657 844 614 853 L413 892 Q368 900 361 857 L291 489 Q283 445 330 433Z"/>
+  <path fill="url(#backRight)" d="M747 487 926 550 Q967 564 953 605 L813 934 Q799 977 757 961 L570 887 Q530 870 547 831 L689 515 Q705 473 747 487Z"/>
+  <!-- Front receipt and its contents -->
+  <g transform="rotate(9 600 650)">
+    <path fill="url(#paper)" d="M441 375 H772 Q811 375 811 416 V917 Q811 932 797 939 Q786 944 774 932 L753 911 Q746 904 739 911 L710 940 Q701 949 690 940 L660 911 Q653 904 646 911 L617 940 Q607 949 597 940 L567 911 Q560 904 553 911 L524 940 Q514 949 504 940 L474 911 Q467 904 460 911 L431 939 Q420 950 407 943 Q393 938 393 922 V417 Q393 375 441 375Z"/>
+    <!-- Friends: back row -->
+    <circle cx="496" cy="530" r="36" fill="url(#purple)"/>
+    <path fill="url(#purple)" d="M423 636 A73 73 0 0 1 569 636 V641 Q569 653 557 653 H435 Q423 653 423 641Z"/>
+    <circle cx="714" cy="530" r="36" fill="url(#peach)"/>
+    <path fill="url(#peach)" d="M641 636 A73 73 0 0 1 787 636 V641 Q787 653 775 653 H653 Q641 653 641 641Z"/>
+    <!-- Central friend -->
+    <circle cx="605" cy="493" r="41" fill="#43B7A9"/>
+    <path fill="url(#teal)" d="M525 628 A80 80 0 0 1 685 628 V653 H525Z"/>
+    <!-- Receipt lines -->
+    <rect x="438" y="690" width="300" height="34" rx="17" fill="#BDD0CD"/>
+    <rect x="438" y="762" width="200" height="34" rx="17" fill="#BDD0CD"/>
   </g>
 </svg>

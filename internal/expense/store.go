@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/greboid/splitpayments/internal/user"
+	"github.com/greboid/splitty/internal/user"
 )
 
 var ErrNotFound = errors.New("expense not found")

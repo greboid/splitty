@@ -1,4 +1,4 @@
-// Splitpayments service worker.
+// Splitty service worker.
 //
 // Scope is "/" (served from the site root) and it does three things:
 //   1. Precaches the offline fallback page so navigations work offline.
@@ -14,7 +14,7 @@
 // new worker, and activation drops the previous version's cache.
 
 const VERSION = new URLSearchParams(self.location.search).get('v') || 'dev';
-const CACHE = `splitpayments-${VERSION}`;
+const CACHE = `splitty-${VERSION}`;
 const OFFLINE_PAGE = `/static/offline.html?v=${VERSION}`;
 const OFFLINE_CSS = `/static/css/offline.css?v=${VERSION}`;
 const PRECACHE = [OFFLINE_PAGE, OFFLINE_CSS];
