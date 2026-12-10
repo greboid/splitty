@@ -7,8 +7,8 @@
 //
 // scan.js populates the itemization editor by dispatching an
 // 'expense-form:set-items' CustomEvent with {items, total}; scanned tax and
-// tip arrive as ordinary items in the list. The total also fills the single
-// payer's amount when it is still empty.
+// tip arrive as ordinary items in the list. The total also fills the amount
+// when there is a single payer and it is still empty.
 
 import { parseAmount, formatAmount } from './util.js';
 
@@ -37,14 +37,34 @@ function init(payload) {
     state.payers.push({ id: state.members[0] ? state.members[0].id : 0, amount: '' });
   }
 
+  // Only even mode submits its participants, so reopening an expense saved in
+  // another mode would otherwise offer an even split between nobody.
+  if (state.mode !== 'even' && state.participants.size === 0) {
+    state.participants = new Set(state.members.map((m) => m.id));
+  }
+
   const form = document.getElementById('expense-form');
+  const description = document.getElementById('description');
+  const date = document.getElementById('date');
+  // With one payer this is their amount; with several it shows the total.
+  const amount = document.getElementById('amount');
+  amount.addEventListener('input', () => {
+    if (state.payers.length === 1) state.payers[0].amount = amount.value;
+    updateHint();
+  });
+  const hint = el('p', 'form-hint split-summary');
+
+  form.noValidate = true; // validate() covers the same ground, in one style
   form.addEventListener('submit', (event) => {
-    const error = validate(state);
+    error = validate();
+    showError();
     if (error) {
       event.preventDefault();
-      showError(error);
+      form.querySelector(error.at)?.focus();
     }
   });
+  form.addEventListener('input', recheckError);
+  form.addEventListener('change', recheckError);
 
   // --- draft autosave ------------------------------------------------------
   // When the form backs a server-side draft (data-autosave), every change is
@@ -53,6 +73,7 @@ function init(payload) {
   // stores it verbatim and re-validates on render and submit.
   const autosaveURL = form.dataset.autosave;
   const draftStatus = document.getElementById('draft-status');
+  const cancelForm = document.getElementById('cancel-draft');
   let dirty = false;
   let flushing = false;
   let ready = false;
@@ -65,6 +86,7 @@ function init(payload) {
 
   function scheduleAutosave() {
     if (!autosaveURL || !ready) return;
+    cancelForm.dataset.confirm = cancelForm.dataset.confirmStarted;
     dirty = true;
     if (flushing) return; // a flush loop is already running; it picks this up
     flushing = true;
@@ -138,13 +160,10 @@ function init(payload) {
     }
     render();
     if (detail.merchant) {
-      const desc = document.getElementById('description');
-      if (desc && !desc.value) desc.value = detail.merchant;
+      if (!description.value) description.value = detail.merchant;
     }
-    if (detail.date) {
-      const date = document.getElementById('date');
-      if (date) date.value = detail.date;
-    }
+    if (detail.date) date.value = detail.date;
+    recheckError();
   });
 
   const memberName = (id) => {
@@ -202,56 +221,84 @@ function init(payload) {
     return { subtotal, perUser };
   }
 
-  function validate(state) {
-    if (total() <= 0) return 'The amount paid must be more than zero.';
+  // validate returns null or {message, at}: at selects the field to fix.
+  // whole marks problems with the split as a whole rather than one field.
+  function validate() {
+    const problem = (message, at, whole = false) => ({ message, at, whole });
+    if (!description.value.trim()) return problem('Please describe the expense.', '#description');
+    const single = state.payers.length === 1;
+    for (const [i, p] of state.payers.entries()) {
+      if (p.amount.trim() !== '' && parseAmount(p.amount) === null) {
+        return problem('Enter an amount like 12.50.', single ? '#amount' : `[name="payer_amount_${i}"]`);
+      }
+    }
+    if (total() <= 0) {
+      return problem('Enter the amount paid.', single ? '#amount' : '[name="payer_amount_0"]');
+    }
+    const split = validateSplit(problem);
+    if (split) return split;
+    if (!date.value) return problem('Please pick a date.', '#date');
+    return null;
+  }
+
+  function validateSplit(problem) {
+    const first = state.members[0]?.id;
     switch (state.mode) {
       case 'even':
-        if (state.participants.size === 0) return 'Select at least one person to split between.';
-        return '';
+        if (state.participants.size === 0) {
+          return problem('Select at least one person to split between.', '.checkbox-all input', true);
+        }
+        return null;
       case 'exact': {
         let sum = 0;
-        for (const v of state.exact.values()) {
+        for (const [id, v] of state.exact) {
           const amt = v.trim() === '' ? 0 : parseAmount(v);
-          if (amt === null) return 'Exact shares must be valid amounts.';
+          if (amt === null) return problem('Enter an amount like 12.50.', `[name="exact_${id}"]`);
           sum += amt;
         }
-        if (sum !== total()) return `Exact shares add up to ${formatAmount(sum)}, but the total is ${formatAmount(total())}.`;
-        return '';
+        if (sum !== total()) {
+          return problem(`Exact shares add up to ${formatAmount(sum)}, but the total is ${formatAmount(total())}.`,
+            `[name="exact_${first}"]`, true);
+        }
+        return null;
       }
       case 'percent': {
         let sum = 0;
-        for (const v of state.percent.values()) {
+        for (const [id, v] of state.percent) {
           const p = v.trim() === '' ? 0 : parseAmount(v); // hundredths of a percent
-          if (p === null) return 'Percentages must be numbers like 33.33.';
+          if (p === null) return problem('Enter a number like 33.33.', `[name="percent_${id}"]`);
           sum += p;
         }
-        if (sum !== 10000) return `Percentages add up to ${sum / 100}%, not 100%.`;
-        return '';
+        if (sum !== 10000) return problem(`Percentages add up to ${sum / 100}%, not 100%.`, `[name="percent_${first}"]`, true);
+        return null;
       }
       case 'shares': {
         let any = false;
-        for (const v of state.shares.values()) {
-          if (v !== '' && !/^\d+$/.test(v.trim())) return 'Share counts must be whole numbers.';
+        for (const [id, v] of state.shares) {
+          if (v.trim() !== '' && !/^\d+$/.test(v.trim())) return problem('Enter a whole number.', `[name="shares_${id}"]`);
           if (parseInt(v, 10) > 0) any = true;
         }
-        if (!any) return 'Give at least one person a share.';
-        return '';
+        if (!any) return problem('Give at least one person a share.', `[name="shares_${first}"]`, true);
+        return null;
       }
       case 'itemized': {
-        if (state.items.length === 0) return 'Add at least one item.';
-        for (const item of state.items) {
-          if (!item.description.trim()) return 'Every item needs a description.';
-          if (item.amount.trim() !== '' && parseAmount(item.amount) === null) return 'Item amounts must be valid.';
-          if (item.people.size === 0) return 'Assign every item to at least one person.';
+        if (state.items.length === 0) return problem('Add at least one item.', '.add-item', true);
+        for (const [i, item] of state.items.entries()) {
+          if (!item.description.trim()) return problem('Describe this item.', `[name="item_desc_${i}"]`);
+          if (item.amount.trim() !== '' && parseAmount(item.amount) === null) {
+            return problem('Enter an amount like 12.50.', `[name="item_amount_${i}"]`);
+          }
+          if (item.people.size === 0) return problem('Choose who this item is for.', `[name="item_people_${i}"]`);
         }
         const { subtotal } = itemizedTotals();
         if (subtotal !== total()) {
-          return `Items (${formatAmount(subtotal)}) must equal the amount paid (${formatAmount(total())}).`;
+          return problem(`The items add up to ${formatAmount(subtotal)}, but the total is ${formatAmount(total())}.`,
+            '[name="item_amount_0"]', true);
         }
-        return '';
+        return null;
       }
     }
-    return 'Unknown split mode.';
+    return problem('Unknown split mode.', '.mode-tab', true);
   }
 
   function remainingHTML() {
@@ -318,34 +365,68 @@ function init(payload) {
     return `<span class="remaining-bad">remaining: ${formatAmount(rem)}</span>`;
   }
 
-  function showError(message) {
-    let el = document.getElementById('form-error');
-    if (!el) {
-      el = document.createElement('p');
-      el.className = 'form-error';
-      el.id = 'form-error';
-      form.prepend(el);
+  // --- errors --------------------------------------------------------------
+
+  let error = null;
+
+  // showError displays the current error beside the field it is about.
+  function showError() {
+    document.getElementById('form-error')?.remove(); // from the server
+    form.querySelector('.field-error')?.remove();
+    for (const field of form.querySelectorAll('[aria-describedby="field-error"]')) {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
     }
-    el.textContent = message;
-    el.scrollIntoView({ block: 'nearest' });
+    const field = error && form.querySelector(error.at);
+    if (!field) return;
+    const text = el('p', 'field-error', error.message);
+    text.id = 'field-error';
+    field.setAttribute('aria-describedby', text.id);
+    if (!error.whole) field.setAttribute('aria-invalid', 'true');
+
+    const row = field.closest('.payer-row, .split-row');
+    const item = field.closest('.item-table tr');
+    if (error.whole) field.closest('fieldset').append(text);
+    else if (row) row.after(text);
+    else if (item) item.querySelector('.item-people').after(text);
+    else field.closest('.field').append(text);
+  }
+
+  // recheckError drops the error once its field is fixed. It never brings up
+  // the next one: that waits for another submit.
+  function recheckError() {
+    if (!error) {
+      document.getElementById('form-error')?.remove();
+      return;
+    }
+    const now = validate();
+    error = now && now.at === error.at ? now : null;
+    showError();
   }
 
   // --- rendering -----------------------------------------------------------
 
-  function render() {
-    dynamic.replaceChildren();
-
+  // render rebuilds the payers and the split. focus selects what to focus
+  // afterwards, as whatever had it is replaced.
+  function render(focus) {
     const modeInput = document.createElement('input');
     modeInput.type = 'hidden';
     modeInput.name = 'split_mode';
     modeInput.value = state.mode;
-    dynamic.append(modeInput);
+    dynamic.replaceChildren(modeInput, payersFieldset(), splitFieldset());
 
-    dynamic.append(payersFieldset());
-    dynamic.append(splitFieldset());
+    const single = state.payers.length === 1;
+    amount.readOnly = !single;
+    if (single) {
+      amount.name = 'payer_amount_0';
+      amount.value = state.payers[0].amount;
+    } else {
+      amount.removeAttribute('name');
+    }
 
-    const hint = document.getElementById('remaining-hint');
-    if (hint) hint.innerHTML = remainingHTML();
+    updateHint();
+    recheckError();
+    if (focus) form.querySelector(focus)?.focus();
     // Mode switches and row add/remove never fire input events.
     scheduleAutosave();
   }
@@ -353,37 +434,39 @@ function init(payload) {
   function payersFieldset() {
     const fs = el('fieldset');
     fs.append(el('legend', null, 'Paid by'));
+    const single = state.payers.length === 1;
     state.payers.forEach((payer, i) => {
-      const row = el('div', 'payer-row');
+      const row = el('div', single ? 'payer-row payer-single' : 'payer-row');
       const select = document.createElement('select');
       select.name = `payer_id_${i}`;
       select.setAttribute('aria-label', 'Who paid');
       select.innerHTML = memberOptions(payer.id);
       select.value = String(payer.id);
       select.addEventListener('change', () => { payer.id = Number(select.value); });
-      const amount = document.createElement('input');
-      amount.type = 'text';
-      amount.name = `payer_amount_${i}`;
-      amount.inputMode = 'decimal';
-      amount.placeholder = '0.00';
-      amount.value = payer.amount;
-      amount.setAttribute('aria-label', 'Amount paid');
-      amount.addEventListener('input', () => { payer.amount = amount.value; updateHint(); });
-      const remove = removeButton(() => {
-        state.payers.splice(i, 1);
-        render();
-      });
-      row.append(select, amount, remove);
+      row.append(select);
+      if (!single) {
+        const paid = document.createElement('input');
+        paid.type = 'text';
+        paid.name = `payer_amount_${i}`;
+        paid.inputMode = 'decimal';
+        paid.placeholder = '0.00';
+        paid.value = payer.amount;
+        paid.setAttribute('aria-label', `Amount paid by payer ${i + 1}`);
+        paid.addEventListener('input', () => { payer.amount = paid.value; updateHint(); });
+        row.append(paid, removeButton(`Remove payer ${i + 1}`, () => {
+          state.payers.splice(i, 1);
+          render('.add-payer');
+        }));
+      }
       fs.append(row);
     });
-    const add = el('button', 'add-link');
+    const add = el('button', 'add-link add-payer', '+ Add another payer');
     add.type = 'button';
-    add.textContent = '+ Add another payer';
     add.addEventListener('click', () => {
       const used = new Set(state.payers.map((p) => p.id));
       const next = state.members.find((m) => !used.has(m.id)) || state.members[0];
       state.payers.push({ id: next ? next.id : 0, amount: '' });
-      render();
+      render(`[name="payer_id_${state.payers.length - 1}"]`);
     });
     fs.append(add);
     return fs;
@@ -391,6 +474,7 @@ function init(payload) {
 
   function splitFieldset() {
     const fs = el('fieldset');
+    fs.append(el('legend', null, 'Split'));
     const tabs = el('div', 'mode-tabs');
     for (const [mode, label] of [
       ['even', 'Evenly'], ['exact', 'Exact amounts'], ['percent', 'Percentages'],
@@ -400,10 +484,10 @@ function init(payload) {
       tab.type = 'button';
       tab.textContent = label;
       tab.setAttribute('aria-pressed', String(state.mode === mode));
-      tab.addEventListener('click', () => { state.mode = mode; render(); });
+      tab.addEventListener('click', () => { state.mode = mode; render('.mode-tab[aria-pressed="true"]'); });
       tabs.append(tab);
     }
-    fs.append(tabs, modeBody());
+    fs.append(tabs, modeBody(), hint);
     return fs;
   }
 
@@ -459,7 +543,7 @@ function init(payload) {
   function perMemberBody(mode, legendLabel, getter, setter) {
     const box = el('div');
     for (const m of state.members) {
-      const row = el('div', 'split-row split-even');
+      const row = el('div', 'split-row');
       const name = el('span', null, m.name);
       const input = document.createElement('input');
       input.type = 'text';
@@ -490,10 +574,90 @@ function init(payload) {
     return box;
   }
 
+  // Chips show first names, unless two members share one.
+  const chipName = (member) => {
+    const first = (name) => name.trim().split(/\s+/)[0];
+    const same = state.members.filter((m) => first(m.name) === first(member.name));
+    return same.length > 1 ? member.name : first(member.name);
+  };
+
+  // peopleChips edits a set of who an item is for. 'all' is the only
+  // representation of "everyone"; individual ids mean a narrowed assignment,
+  // even when every member happens to be ticked. Without a field name the
+  // choice isn't submitted.
+  function peopleChips(field, people, onChange) {
+    const box = el('div', 'item-people');
+    box.setAttribute('role', 'group');
+    const chip = (value, text, name, toggle) => {
+      const label = el('label', 'chip');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'visually-hidden';
+      if (field) cb.name = field;
+      cb.value = value;
+      cb.checked = people.has(value);
+      if (name !== text) {
+        cb.setAttribute('aria-label', name);
+        label.title = name;
+      }
+      cb.addEventListener('change', () => {
+        toggle(cb.checked);
+        onChange();
+      });
+      label.append(cb, document.createTextNode(text));
+      box.append(label);
+      return cb;
+    };
+    const fill = () => {
+      box.replaceChildren();
+      const everyone = chip('all', 'Everyone', 'Everyone', (on) => {
+        people.clear();
+        // Unticking narrows from everyone, so the others stay ticked.
+        if (on) people.add('all');
+        else for (const m of state.members) people.add(String(m.id));
+        fill().focus();
+      });
+      if (people.has('all')) return everyone;
+      for (const m of state.members) {
+        const id = String(m.id);
+        chip(id, chipName(m), m.name, (on) => { if (on) people.add(id); else people.delete(id); });
+      }
+      return everyone;
+    };
+    fill();
+    return box;
+  }
+
+  const unassignedItems = () => state.items.filter((item) => item.people.size === 0);
+  let updateAssignBar = () => {};
+
+  // assignBar gives every unassigned item to the same people in one go.
+  function assignBar() {
+    const bar = el('div', 'assign-bar');
+    const title = el('p');
+    const people = new Set();
+    const assign = el('button', 'btn btn-ghost', 'Assign');
+    assign.type = 'button';
+    assign.addEventListener('click', () => {
+      for (const item of unassignedItems()) item.people = new Set(people);
+      render('.add-item');
+    });
+    const chips = peopleChips('', people, () => updateAssignBar());
+    chips.setAttribute('aria-label', 'Who the unassigned items are for');
+    updateAssignBar = () => {
+      const count = unassignedItems().length;
+      bar.hidden = count < 2;
+      title.textContent = `${count} items aren't assigned. Assign them all to:`;
+      assign.disabled = people.size === 0;
+    };
+    updateAssignBar();
+    bar.append(title, chips, assign);
+    return bar;
+  }
+
   function itemizedBody() {
     const box = el('div');
     const table = el('table', 'item-table');
-    table.innerHTML = '<thead><tr><th>Item</th><th>Amount</th><th>Assign to</th><th></th></tr></thead>';
     const tbody = document.createElement('tbody');
 
     state.items.forEach((item, i) => {
@@ -502,93 +666,61 @@ function init(payload) {
       desc.type = 'text';
       desc.name = `item_desc_${i}`;
       desc.placeholder = 'Description';
+      desc.setAttribute('aria-label', `Item ${i + 1} description`);
       desc.value = item.description;
       desc.addEventListener('input', () => { item.description = desc.value; });
 
-      const amount = document.createElement('input');
-      amount.type = 'text';
-      amount.name = `item_amount_${i}`;
-      amount.inputMode = 'decimal';
-      amount.placeholder = '0.00';
-      amount.value = item.amount;
-      amount.addEventListener('input', () => { item.amount = amount.value; updateHint(); });
+      const price = document.createElement('input');
+      price.type = 'text';
+      price.name = `item_amount_${i}`;
+      price.inputMode = 'decimal';
+      price.placeholder = '0.00';
+      price.setAttribute('aria-label', `Item ${i + 1} amount`);
+      price.value = item.amount;
+      price.addEventListener('input', () => { item.amount = price.value; updateHint(); });
 
-      const people = el('div', 'item-people');
-      // 'all' is the only representation of "everyone"; individual ids mean a
-      // narrowed assignment, even when every member happens to be ticked.
-      const all = item.people.has('all');
-      const allLabel = el('label', 'checkbox');
-      const allCb = document.createElement('input');
-      allCb.type = 'checkbox';
-      allCb.name = `item_people_${i}`;
-      allCb.value = 'all';
-      allCb.checked = all;
-      allCb.addEventListener('change', () => {
-        if (allCb.checked) item.people = new Set(['all']);
-        // Unchecking narrows from everyone: seed every member so the item
-        // stays fully allocated while individual boxes are unticked.
-        else item.people = new Set(state.members.map((m) => String(m.id)));
-        render();
-      });
-      allLabel.append(allCb, document.createTextNode('Everyone'));
-      people.append(allLabel);
-      if (!allCb.checked) {
-        for (const m of state.members) {
-          const label = el('label', 'checkbox');
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.name = `item_people_${i}`;
-          cb.value = String(m.id);
-          cb.checked = !all && item.people.has(String(m.id));
-          cb.addEventListener('change', () => {
-            if (cb.checked) item.people.add(String(m.id));
-            else item.people.delete(String(m.id));
-            updateHint();
-          });
-          label.append(cb, document.createTextNode(m.name));
-          people.append(label);
-        }
-      }
+      const people = peopleChips(`item_people_${i}`, item.people, updateHint);
+      people.setAttribute('aria-label', `Who item ${i + 1} is for`);
 
       const remove = document.createElement('td');
-      remove.append(removeButton(() => {
+      remove.append(removeButton(`Remove item ${i + 1}`, () => {
         state.items.splice(i, 1);
-        render();
+        render('.add-item');
       }));
 
       const tdDesc = document.createElement('td'); tdDesc.append(desc);
-      const tdAmount = document.createElement('td'); tdAmount.append(amount);
+      const tdAmount = document.createElement('td'); tdAmount.append(price);
       const tdPeople = document.createElement('td'); tdPeople.append(people);
       tr.append(tdDesc, tdAmount, tdPeople, remove);
       tbody.append(tr);
     });
 
     table.append(tbody);
-    box.append(table);
+    box.append(assignBar(), table);
 
-    const add = el('button', 'add-link');
+    const add = el('button', 'add-link add-item', '+ Add item');
     add.type = 'button';
-    add.textContent = '+ Add item';
     add.addEventListener('click', () => {
       state.items.push({ description: '', amount: '', people: new Set() });
-      render();
+      render(`[name="item_desc_${state.items.length - 1}"]`);
     });
     box.append(add);
     return box;
   }
 
-  function removeButton(onClick) {
+  function removeButton(label, onClick) {
     const btn = el('button', 'remove');
     btn.type = 'button';
     btn.textContent = '×';
-    btn.setAttribute('aria-label', 'Remove');
+    btn.setAttribute('aria-label', label);
     btn.addEventListener('click', onClick);
     return btn;
   }
 
   function updateHint() {
-    const hint = document.getElementById('remaining-hint');
-    if (hint) hint.innerHTML = remainingHTML();
+    hint.innerHTML = remainingHTML();
+    updateAssignBar();
+    if (state.payers.length > 1) amount.value = (total() / 100).toFixed(2);
   }
 
   render();

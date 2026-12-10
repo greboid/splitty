@@ -79,7 +79,8 @@ type ExpenseForm struct {
 	ReceiptFile  string
 }
 
-// blankForm builds the initial form state for the "new expense" page.
+// BlankForm builds the initial form state for the "new expense" page: paid by
+// the current user and split evenly between everyone.
 func BlankForm(memberIDs []int64, currentUser int64, today string) ExpenseForm {
 	f := ExpenseForm{
 		Mode:         SplitEven,
@@ -91,7 +92,9 @@ func BlankForm(memberIDs []int64, currentUser int64, today string) ExpenseForm {
 		Shares:       map[int64]string{},
 	}
 	f.Payers = []FormPayer{{UserID: currentUser}}
-	// Participants start unticked: who to split between is an explicit choice.
+	for _, id := range memberIDs {
+		f.Participants[id] = true
+	}
 	return f
 }
 

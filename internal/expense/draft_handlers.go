@@ -100,7 +100,7 @@ func (h *Handlers) ViewDraft(w http.ResponseWriter, r *http.Request) {
 	page := formPage{
 		Common: h.common(r, u), GroupID: d.GroupID, GroupName: groupName,
 		Members: members, Form: formFromDraft(d, memberIDs, u.ID),
-		Drafting: true, DraftID: d.ID, SubmitLabel: "Add expense",
+		Drafting: true, DraftID: d.ID, DraftStarted: d.HasContent(), SubmitLabel: "Add expense",
 	}
 	page.Payload = buildPayload(page.Form, members, page.Symbol)
 	h.Render.Render(w, http.StatusOK, "expense-form.html", page)
@@ -226,7 +226,7 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		page := formPage{
 			Common: h.common(r, u), GroupID: d.GroupID, GroupName: groupName,
-			Members: members, Form: form, Drafting: true, DraftID: d.ID,
+			Members: members, Form: form, Drafting: true, DraftID: d.ID, DraftStarted: true,
 			Error: errMsg, SubmitLabel: "Add expense",
 		}
 		page.Payload = buildPayload(page.Form, members, page.Symbol)

@@ -17,13 +17,77 @@
       action="{{if .Editing}}/expenses/{{.ExpenseID}}/edit{{else if .Drafting}}/drafts/{{.DraftID}}/submit{{end}}"
       {{if .Drafting}}data-autosave="/drafts/{{.DraftID}}"{{end}}
       class="expense-form page-narrow">
-  {{if .Error}}<p class="form-error" id="form-error">{{.Error}}</p>{{end}}
+  {{if .Error}}<p class="form-error" id="form-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+
+  {{$cur := .Form.Payers}}
+  <input type="hidden" name="receipt_file" id="receipt-file" value="{{.Form.ReceiptFile}}">
+  {{if .ScanEnabled}}
+  <fieldset class="scan-section" id="scan-section"{{if .Drafting}} data-draft="{{.DraftID}}"{{end}}>
+    <legend>Receipt</legend>
+    <div class="scan-buttons">
+      <label class="btn btn-ghost">
+        Upload photo
+        <input type="file" accept="image/jpeg,image/png,image/webp" id="scan-upload" class="visually-hidden">
+      </label>
+      <label class="btn btn-ghost">
+        Take photo
+        <input type="file" accept="image/*" capture="environment" id="scan-camera" class="visually-hidden">
+      </label>
+    </div>
+    <p class="hint" id="scan-status" aria-live="polite">Scan a receipt to fill in the items and total.</p>
+    <a id="scan-link" target="_blank"{{if .Form.ReceiptFile}} href="/receipts/{{.Form.ReceiptFile}}"{{else}} hidden{{end}}><img id="scan-preview" class="scan-preview" alt="Receipt, opens full size"{{if .Form.ReceiptFile}} src="/receipts/{{.Form.ReceiptFile}}"{{end}}></a>
+  </fieldset>
+  {{else if .Form.ReceiptFile}}
+  <p class="hint">A <a href="/receipts/{{.Form.ReceiptFile}}">scanned receipt</a> is attached to this expense.</p>
+  {{end}}
+
+  <div class="form-grid form-grid-main">
+    <div class="field">
+      <label for="description">Description</label>
+      <input type="text" id="description" name="description" value="{{.Form.Description}}" required{{if not .Error}} autofocus{{end}} placeholder="Dinner at the pub">
+    </div>
+    <div class="field">
+      <label for="amount">Amount ({{.Symbol}})</label>
+      <input type="text" id="amount" name="payer_amount_0" inputmode="decimal" placeholder="0.00" autocomplete="off" required{{if $cur}} value="{{(index $cur 0).Amount}}"{{end}}>
+    </div>
+  </div>
+
+  {{if and .Editing .IsPayment}}
+  <p class="hint">This is a settle-up payment: the payer's amount is recorded as paid and the recipient's exact amount as received — keep one payer and one recipient.</p>
+  {{end}}
+
+  <div id="form-dynamic" class="form-dynamic">
+    <!--
+      expense-form.js takes over this section (payers, split mode tabs,
+      participant rows, itemization) initialised from the JSON payload in
+      #form-payload below. Without JS, this no-JS fallback covers the
+      common case: one payer and an even split. It carries over the saved
+      form state (first payer and — for an even split — the participants) so
+      a no-JS edit of an even expense is faithful; other modes still need JS.
+    -->
+    <input type="hidden" name="split_mode" value="even">
+
+    <fieldset>
+      <legend>Paid by</legend>
+      <select name="payer_id_0" aria-label="Who paid">
+        {{range .Members}}
+        <option value="{{.ID}}"{{if and $cur (eq (index $cur 0).UserID .ID)}} selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </fieldset>
+
+    <fieldset>
+      <legend>Split equally between</legend>
+      <div class="checkbox-grid">
+        {{$parts := .Form.Participants}}
+        {{range .Members}}
+        <label class="checkbox"><input type="checkbox" name="participant_{{.ID}}"{{if or (not $parts) (index $parts .ID)}} checked{{end}}> {{.Name}}</label>
+        {{end}}
+      </div>
+    </fieldset>
+  </div>
 
   <div class="form-grid">
-    <div class="field span-2">
-      <label for="description">Description</label>
-      <input type="text" id="description" name="description" value="{{.Form.Description}}" required autofocus placeholder="Dinner at the pub">
-    </div>
     <div class="field">
       <label for="date">Date</label>
       <input type="date" id="date" name="date" value="{{.Form.Date}}" required>
@@ -41,83 +105,23 @@
     </div>
   </div>
 
-  {{if and .Editing .IsPayment}}
-  <p class="hint">This is a settle-up payment: the payer's amount is recorded as paid and the recipient's exact amount as received — keep one payer and one recipient.</p>
-  {{end}}
-
-  <div id="form-dynamic" class="form-dynamic">
-    <!--
-      expense-form.js takes over this section (payers, split mode tabs,
-      participant rows, itemization) initialised from the JSON payload in
-      #form-payload below. Without JS, this no-JS fallback covers the
-      common case: one payer and an even split. It carries over the saved
-      form state (first payer, their amount, and — for an even split — the
-      participants) so a no-JS edit of an even expense is faithful; other
-      modes still need JS.
-    -->
-    <input type="hidden" name="split_mode" value="even">
-
-    <fieldset>
-      <legend>Paid by</legend>
-      <div class="payer-fallback">
-        <select name="payer_id_0" aria-label="Who paid">
-          {{$cur := .Form.Payers}}
-          {{range .Members}}
-          <option value="{{.ID}}"{{if and $cur (eq (index $cur 0).UserID .ID)}} selected{{end}}>{{.Name}}</option>
-          {{end}}
-        </select>
-        <input type="text" name="payer_amount_0" inputmode="decimal" placeholder="0.00" aria-label="Amount paid" required
-               {{if $cur}}value="{{(index $cur 0).Amount}}"{{end}}>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Split equally between</legend>
-      <div class="checkbox-grid">
-        {{$parts := .Form.Participants}}
-        {{range .Members}}
-        <label class="checkbox"><input type="checkbox" name="participant_{{.ID}}"{{if or (not $parts) (index $parts .ID)}} checked{{end}}> {{.Name}}</label>
-        {{end}}
-      </div>
-    </fieldset>
-  </div>
-
   <div class="field">
     <label for="notes">Notes <small>(optional)</small></label>
     <textarea id="notes" name="notes" rows="2">{{.Form.Notes}}</textarea>
   </div>
 
-  <input type="hidden" name="receipt_file" id="receipt-file" value="{{.Form.ReceiptFile}}">
-  {{if .ScanEnabled}}
-  <fieldset class="scan-section" id="scan-section"{{if .Drafting}} data-draft="{{.DraftID}}"{{end}}>
-    <legend>Receipt</legend>
-    <div class="scan-buttons">
-      <label class="btn btn-ghost">
-        Upload photo
-        <input type="file" accept="image/jpeg,image/png,image/webp" id="scan-upload" class="visually-hidden">
-      </label>
-      <label class="btn btn-ghost">
-        Take photo
-        <input type="file" accept="image/*" capture="environment" id="scan-camera" class="visually-hidden">
-      </label>
-    </div>
-    <p class="hint" id="scan-status"></p>
-    {{if .Form.ReceiptFile}}
-    <a href="/receipts/{{.Form.ReceiptFile}}"><img id="scan-preview" class="scan-preview" alt="Receipt preview" src="/receipts/{{.Form.ReceiptFile}}"></a>
-    {{else}}
-    <img id="scan-preview" class="scan-preview" alt="Receipt preview" hidden>
-    {{end}}
-  </fieldset>
-  {{else if .Form.ReceiptFile}}
-  <p class="hint">A <a href="/receipts/{{.Form.ReceiptFile}}">scanned receipt</a> is attached to this expense.</p>
-  {{end}}
-
   <div class="form-footer">
-    {{if .Drafting}}<span class="form-hint" id="draft-status" aria-live="polite"></span>{{end}}
-    <span class="form-hint" id="remaining-hint"></span>
+    {{if .Drafting}}<span class="form-hint" id="draft-status" aria-live="polite"></span>
+    <button type="submit" form="cancel-draft" class="btn btn-ghost">Cancel</button>
+    {{else}}<a class="btn btn-ghost" href="/expenses/{{.ExpenseID}}">Cancel</a>{{end}}
     <button type="submit" class="btn btn-primary">{{.SubmitLabel}}</button>
   </div>
 </form>
+{{if .Drafting}}
+{{$confirm := "Discard this expense? Everything entered so far will be lost."}}
+<form method="post" id="cancel-draft" action="/drafts/{{.DraftID}}/discard" class="js-confirm"
+      data-confirm="{{if .DraftStarted}}{{$confirm}}{{end}}" data-confirm-started="{{$confirm}}" data-confirm-label="Discard"></form>
+{{end}}
 
 <div id="form-payload" data-payload="{{.Payload}}" hidden></div>
 {{end}}

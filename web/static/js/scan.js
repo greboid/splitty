@@ -13,6 +13,7 @@ if (section) {
   const upload = document.getElementById('scan-upload');
   const camera = document.getElementById('scan-camera');
   const status = document.getElementById('scan-status');
+  const link = document.getElementById('scan-link');
   const preview = document.getElementById('scan-preview');
   const hidden = document.getElementById('receipt-file');
   // On the draft-backed new-expense form, attach the scan to the draft at
@@ -31,7 +32,7 @@ if (section) {
     // Phase 1: upload. The server cleans the image up (EXIF rotation, trim,
     // deskew) and stores it.
     status.textContent = `Reading “${file.name}”…`;
-    preview.hidden = true;
+    link.hidden = true;
     preview.removeAttribute('src');
 
     const body = new FormData();
@@ -72,7 +73,8 @@ if (section) {
   function showProcessed(name) {
     if (!name) return;
     preview.src = `/receipts/${encodeURIComponent(name)}`;
-    preview.hidden = false;
+    link.href = preview.src;
+    link.hidden = false;
   }
 
   // There are no separate tax/tip fields in the editor, so a receipt's tax
@@ -96,6 +98,6 @@ if (section) {
   function toMinor(value) {
     const n = Number(value);
     if (!Number.isFinite(n)) return '';
-    return String(Math.round(n * 100) / 100);
+    return (Math.round(n * 100) / 100).toFixed(2);
   }
 }

@@ -35,14 +35,12 @@ if (sidebar && navToggle) {
 
 for (const form of forms) {
   form.addEventListener('submit', (event) => {
-    if (form.dataset.confirmed === 'true') return; // second pass: really submit
+    if (!form.dataset.confirm) return; // nothing to lose
     event.preventDefault();
-    confirmDialog(form.dataset.confirm)
+    const label = form.dataset.confirmLabel || event.submitter?.textContent.trim() || 'Confirm';
+    confirmDialog(form.dataset.confirm, label)
       .then((ok) => {
-        if (ok) {
-          form.dataset.confirmed = 'true';
-          form.submit();
-        }
+        if (ok) form.submit(); // doesn't fire another submit event
       });
   });
 }
@@ -130,7 +128,7 @@ function closeOnOutsideClick(dialog) {
   });
 }
 
-function confirmDialog(message) {
+function confirmDialog(message, label) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'dialog';
@@ -145,7 +143,7 @@ function confirmDialog(message) {
     const ok = document.createElement('button');
     ok.type = 'button';
     ok.className = 'btn btn-danger';
-    ok.textContent = 'Confirm';
+    ok.textContent = label;
     buttons.append(cancel, ok);
     dialog.append(text, buttons);
     document.body.append(dialog);

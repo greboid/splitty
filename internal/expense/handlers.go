@@ -31,18 +31,19 @@ type Handlers struct {
 // formPage is the template data for the new (draft), edit expense pages.
 type formPage struct {
 	render.Common
-	GroupID     int64
-	GroupName   string
-	Members     []user.User
-	Form        ExpenseForm
-	Editing     bool
-	ExpenseID   int64
-	IsPayment   bool   // editing a settle-up payment: the form gets a hint
-	Drafting    bool   // new-expense flow: the form autosaves to a draft
-	DraftID     string // set when Drafting
-	Payload     string // JSON for the JS editor
-	SubmitLabel string
-	Error       string
+	GroupID      int64
+	GroupName    string
+	Members      []user.User
+	Form         ExpenseForm
+	Editing      bool
+	ExpenseID    int64
+	IsPayment    bool   // editing a settle-up payment: the form gets a hint
+	Drafting     bool   // new-expense flow: the form autosaves to a draft
+	DraftID      string // set when Drafting
+	DraftStarted bool   // the draft holds something worth keeping
+	Payload      string // JSON for the JS editor
+	SubmitLabel  string
+	Error        string
 }
 
 // formPayload is the JSON contract with web/static/js/expense-form.js. When
