@@ -145,13 +145,24 @@ func requestLogger() func(http.Handler) http.Handler {
 			next.ServeHTTP(sw, r)
 			slog.LogAttrs(r.Context(), slog.LevelInfo, "request",
 				slog.String("method", r.Method),
-				slog.String("path", r.URL.Path),
+				slog.String("path", loggedPath(r.URL.Path)),
 				slog.Int("status", sw.status),
 				slog.Int("bytes", sw.bytes),
 				slog.Duration("duration", time.Since(start)),
 			)
 		})
 	}
+}
+
+// loggedPath hides the tokens in invite and reset links, which would let
+// anyone reading the log use them.
+func loggedPath(path string) string {
+	for _, prefix := range []string{"/invite/", "/reset/"} {
+		if strings.HasPrefix(path, prefix) {
+			return prefix + "…"
+		}
+	}
+	return path
 }
 
 type statusWriter struct {

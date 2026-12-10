@@ -64,6 +64,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /invite/{token}", http.HandlerFunc(s.AuthH.Invite))
 	mux.Handle("POST /invite/{token}", http.HandlerFunc(s.AuthH.Invite))
 
+	mux.Handle("GET /reset/{token}", http.HandlerFunc(s.AuthH.ResetPassword))
+	mux.Handle("POST /reset/{token}", http.HandlerFunc(s.AuthH.ResetPassword))
+
 	// Static assets.
 	mux.Handle("GET /static/", http.StripPrefix("/static/", s.staticHandler()))
 
@@ -81,6 +84,9 @@ func (s *Server) Handler() http.Handler {
 	authed := auth.RequireUser
 	mux.Handle("GET /{$}", authed(http.HandlerFunc(s.dashboard)))
 	mux.Handle("POST /logout", http.HandlerFunc(s.AuthH.Logout))
+	mux.Handle("GET /account", authed(http.HandlerFunc(s.AuthH.Account)))
+	mux.Handle("POST /account/name", authed(http.HandlerFunc(s.AuthH.UpdateName)))
+	mux.Handle("POST /account/password", authed(http.HandlerFunc(s.AuthH.ChangePassword)))
 	mux.Handle("GET /groups", authed(http.HandlerFunc(s.GroupH.List)))
 	mux.Handle("POST /groups", authed(http.HandlerFunc(s.GroupH.Create)))
 	mux.Handle("GET /groups/{id}", authed(http.HandlerFunc(s.GroupH.Detail)))

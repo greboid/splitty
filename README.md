@@ -55,6 +55,21 @@ environment variable.
 | `--log.level` | `LOG_LEVEL` | `` | Lowest log level that should be output |
 | `--log.format` | `LOG_FORMAT` | `text` | Log format to output |
 
+### Resetting a password
+
+People change their own password from the account page (their name in the
+sidebar). If someone has forgotten theirs, run this with the same flags or
+environment as the server, which can stay running:
+
+```sh
+splitty reset-password someone@example.com
+# or, in the container
+docker exec <container> /splitty reset-password someone@example.com
+```
+
+It prints a one-time link, valid for 24 hours, where they can choose a new
+password.
+
 ### Login rate limiting
 
 Each client address is allowed 10 failed logins per 15 minutes. If your

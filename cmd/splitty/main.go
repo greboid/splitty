@@ -5,8 +5,10 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -37,35 +39,55 @@ func main() {
 	slogflags.Logger(slogflags.WithSetDefault(true))
 	envflag.Parse()
 
-	if err := run(cfg); err != nil {
-		slog.Error("shutting down", "error", err)
-		os.Exit(1)
+	switch args := flag.Args(); {
+	case len(args) == 0:
+		if err := run(cfg); err != nil {
+			slog.Error("shutting down", "error", err)
+			os.Exit(1)
+		}
+	case len(args) == 2 && args[0] == "reset-password":
+		if err := resetPassword(cfg, args[1]); err != nil {
+			fmt.Fprintln(os.Stderr, "reset-password:", err)
+			os.Exit(1)
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "usage: splitty [flags] [reset-password EMAIL]")
+		os.Exit(2)
 	}
 }
 
-func run(cfg *config.Config) error {
+// openDatabase opens the configured database, migrated to the latest schema.
+func openDatabase(cfg *config.Config) (*sql.DB, string, error) {
 	driver, err := database.ResolveDriver(cfg.DBDriver, cfg.Database)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	// The SQLite file's parent directory must exist before it is opened; a
 	// Postgres DSN is not a path.
 	if driver == "sqlite" {
 		if dir := filepath.Dir(cfg.Database); dir != "." {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return err
+				return nil, "", err
 			}
 		}
 	}
-
 	db, err := database.Open(driver, cfg.Database)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := database.Migrate(db, driver); err != nil {
+		db.Close()
+		return nil, "", err
+	}
+	return db, driver, nil
+}
+
+func run(cfg *config.Config) error {
+	db, driver, err := openDatabase(cfg)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	if err := database.Migrate(db, driver); err != nil {
-		return err
-	}
 
 	// Templates: embedded, or the -static-dir sibling override in development.
 	templateFS := web.Templates()
@@ -98,6 +120,7 @@ func run(cfg *config.Config) error {
 		Users:    users,
 		Sessions: sessions,
 		Invites:  invites,
+		Resets:   &auth.ResetStore{DB: db},
 		Groups:   groups,
 		Activity: activityStore,
 		Render:   r,

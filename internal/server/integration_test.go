@@ -62,7 +62,7 @@ func newApp(t *testing.T) *app {
 		Users:    users,
 		Sessions: sessions,
 		Invites:  invites,
-		AuthH: &auth.Handlers{Users: users, Sessions: sessions, Invites: invites,
+		AuthH: &auth.Handlers{Users: users, Sessions: sessions, Invites: invites, Resets: &auth.ResetStore{DB: db},
 			Groups: groups, Activity: activityStore, Render: r},
 		Groups:   groups,
 		GroupH:   &group.Handlers{Store: groups, Users: users, Expenses: expenses, Activity: activityStore, Invites: invites, Render: r},
@@ -1368,5 +1368,94 @@ func TestFriendPageNeedsARelationship(t *testing.T) {
 	a.postOK(t, "/friends/2", "")
 	if code, _ := a.get(t, "/friends/2"); code != 200 {
 		t.Errorf("friend page after adding: %d", code)
+	}
+}
+
+func TestAccountPage(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	other, err := a.sessions.Create(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a.postOK(t, "/account/name", "name=Alicia")
+	if _, body := a.get(t, "/account"); !strings.Contains(body, "Alicia") {
+		t.Error("name was not saved")
+	}
+
+	if resp := a.post(t, "/account/password", "current=wrong&password=newpassword"); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("wrong current password: %d, want 422", resp.StatusCode)
+	}
+	if resp := a.post(t, "/account/password", "current=password123&password=short"); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("short password: %d, want 422", resp.StatusCode)
+	}
+	a.postOK(t, "/account/password", "current=password123&password=newpassword")
+	if code, _ := a.get(t, "/account"); code != 200 {
+		t.Errorf("changing the password logged this browser out: %d", code)
+	}
+	if _, err := a.sessions.User(other); err == nil {
+		t.Error("other sessions should end")
+	}
+	a.post(t, "/logout", "")
+	if resp := a.post(t, "/login", "email=alice@example.com&password=password123"); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("old password: %d, want 422", resp.StatusCode)
+	}
+	a.postOK(t, "/login", "email=alice@example.com&password=newpassword")
+}
+
+func TestPasswordReset(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	old, err := a.sessions.Create(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.post(t, "/logout", "")
+	resets := &auth.ResetStore{DB: a.db}
+	create := func() string {
+		t.Helper()
+		token, err := resets.Create(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "/reset/" + token
+	}
+
+	replaced := create()
+	link := create()
+	if code, _ := a.get(t, replaced); code != http.StatusGone {
+		t.Errorf("replaced link: %d, want 410", code)
+	}
+	if code, body := a.get(t, link); code != 200 || !strings.Contains(body, "alice@example.com") {
+		t.Fatalf("reset page: %d", code)
+	}
+	if resp := a.post(t, link, "password=short"); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("short password: %d, want 422", resp.StatusCode)
+	}
+	a.postOK(t, link, "password=resetpassword")
+	if code, _ := a.get(t, "/account"); code != 200 {
+		t.Errorf("reset should log in: %d", code)
+	}
+	if _, err := a.sessions.User(old); err == nil {
+		t.Error("old sessions should end")
+	}
+	if resp := a.post(t, link, "password=anotherpassword"); resp.StatusCode != http.StatusGone {
+		t.Errorf("reused link: %d, want 410", resp.StatusCode)
+	}
+
+	expired := create()
+	if _, err := a.db.Exec(`UPDATE password_resets SET expires_at = ?`, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if resp := a.post(t, expired, "password=anotherpassword"); resp.StatusCode != http.StatusGone {
+		t.Errorf("expired link: %d, want 410", resp.StatusCode)
+	}
+
+	// Changing the password cancels an outstanding link.
+	pending := create()
+	a.postOK(t, "/account/password", "current=resetpassword&password=password123")
+	if code, _ := a.get(t, pending); code != http.StatusGone {
+		t.Errorf("link after a password change: %d, want 410", code)
 	}
 }

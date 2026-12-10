@@ -208,6 +208,7 @@ a.sidenav-title:hover, a.sidenav-title[aria-current="page"] { color: var(--prima
 }
 .brand:hover { text-decoration: none; color: var(--primary); }
 .user-chip { color: var(--muted); font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
+a.user-chip:hover, .user-chip[aria-current="page"] { color: var(--primary-dark); }
 .nav-toggle {
   display: none;
   position: fixed;

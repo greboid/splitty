@@ -1,0 +1,22 @@
+{{define "title"}}Reset password{{end}}
+{{define "content"}}
+<div class="auth-card card">
+  <h1>Reset password</h1>
+  {{if .Invalid}}
+  <p class="form-error">This link has expired or has already been used. Ask whoever runs this Splitty for a new one.</p>
+  <a class="btn btn-primary" href="/login">Log in</a>
+  {{else}}
+  <p class="muted">Choose a new password for {{.Email}}.</p>
+  {{template "_insecure_warning" .}}
+  {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
+  <form method="post">
+    <input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>
+    <div class="field">
+      <label for="password">New password <small>(at least 8 characters)</small></label>
+      <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password" autofocus>
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">Set password</button>
+  </form>
+  {{end}}
+</div>
+{{end}}

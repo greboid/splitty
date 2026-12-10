@@ -1,0 +1,41 @@
+{{define "title"}}Account{{end}}
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Account</h1>
+    <p class="muted">{{.Email}}</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Name</h2></div>
+    {{if .NameError}}<p class="form-error">{{.NameError}}</p>{{end}}
+    <form method="post" action="/account/name">
+      <div class="field">
+        <label for="name">Shown to everyone you share expenses with</label>
+        <input type="text" id="name" name="name" value="{{.Name}}" required autocomplete="name">
+      </div>
+      <button type="submit" class="btn btn-primary">Save name</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Password</h2></div>
+    {{if .PasswordError}}<p class="form-error">{{.PasswordError}}</p>{{end}}
+    <form method="post" action="/account/password">
+      <input type="text" name="username" value="{{.Email}}" autocomplete="username" hidden>
+      <div class="field">
+        <label for="current">Current password</label>
+        <input type="password" id="current" name="current" required autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label for="password">New password <small>(at least 8 characters)</small></label>
+        <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+      </div>
+      <button type="submit" class="btn btn-primary">Change password</button>
+      <p class="hint">Changing it logs out your other devices.</p>
+    </form>
+  </section>
+</div>
+{{end}}

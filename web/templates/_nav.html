@@ -56,7 +56,7 @@
 
   <div class="sidenav-footer">
     <div class="sidenav-user">
-      <span class="user-chip">{{.CurrentUser.Name}}{{if .CurrentUser.IsGuest}} (guest){{end}}</span>
+      <a class="user-chip" href="/account" title="Account"{{if eq .Path "/account"}} aria-current="page"{{end}}>{{.CurrentUser.Name}}</a>
       <form method="post" action="/logout" class="inline-form">
         <button type="submit" class="btn btn-ghost btn-small">Log out</button>
       </form>

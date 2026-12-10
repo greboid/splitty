@@ -36,6 +36,7 @@ type Handlers struct {
 	Users    *user.Store
 	Sessions *SessionStore
 	Invites  *InviteStore
+	Resets   *ResetStore
 	Groups   GroupSource
 	Activity ActivitySink
 	Render   *render.Renderer
@@ -88,7 +89,7 @@ func (h *Handlers) setupPost(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	email := strings.TrimSpace(r.PostFormValue("email"))
 	password := r.PostFormValue("password")
-	if name == "" || email == "" || len(password) < 8 {
+	if name == "" || email == "" || len(password) < minPasswordLength {
 		h.Render.Render(w, http.StatusUnprocessableEntity, "setup.html", setupData{
 			Common: h.Render.CommonFrom(r, nil),
 			Error:  "Please fill in your name, email, and a password of at least 8 characters.",
@@ -255,7 +256,7 @@ func (h *Handlers) renderInvite(w http.ResponseWriter, status int, d inviteData)
 func (h *Handlers) invitePost(w http.ResponseWriter, r *http.Request, invite Invite, d inviteData) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	password := r.PostFormValue("password")
-	if name == "" || len(password) < 8 {
+	if name == "" || len(password) < minPasswordLength {
 		d.Error = "Please set your name and a password of at least 8 characters."
 		d.Name = name
 		h.renderInvite(w, http.StatusUnprocessableEntity, d)
