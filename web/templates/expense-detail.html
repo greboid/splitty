@@ -86,7 +86,7 @@
       <h2>History</h2>
       <ul class="list">
         {{range .History}}
-        <li class="list-row"><span class="list-col"><span>{{.Detail}}</span><span class="list-sub">{{datetime .CreatedAt}}</span></span></li>
+        <li class="list-row"><span class="list-col"><span>{{localAmounts .Detail}}</span><span class="list-sub">{{datetime .CreatedAt}}</span></span></li>
         {{end}}
       </ul>
     </section>

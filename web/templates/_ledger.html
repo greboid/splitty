@@ -10,7 +10,7 @@
   <h3 class="receipt-sub">{{.Label}}</h3>
   {{range .Lines}}
   <div class="receipt-line">
-    <span class="receipt-what"><a href="/expenses/{{.ExpenseID}}">{{.Title}}</a><span class="receipt-sub">{{.Sub}}</span></span>
+    <span class="receipt-what"><a href="/expenses/{{.ExpenseID}}">{{.Title}}</a><span class="receipt-sub">{{.Sub}}{{if .Total}} {{amount .Total}}{{end}}{{if .Note}}, {{.Note}}{{end}}</span></span>
     {{if .Involved}}<span>{{signed .Amount}}</span>{{else}}<span class="muted">not involved</span>{{end}}
   </div>
   {{end}}
@@ -81,7 +81,7 @@
   {{range .}}
   <li class="list-row">
     <span class="list-col">
-      <span>{{if .ExpenseID}}<a class="list-main" href="/expenses/{{.ExpenseID}}">{{.Detail}}</a>{{else}}{{.Detail}}{{end}}</span>
+      <span>{{if .ExpenseID}}<a class="list-main" href="/expenses/{{.ExpenseID}}">{{localAmounts .Detail}}</a>{{else}}{{localAmounts .Detail}}{{end}}</span>
       <span class="list-sub">{{if .GroupName}}<a href="/groups/{{.GroupID}}">{{.GroupName}}</a>, {{end}}{{datetime .CreatedAt}}</span>
     </span>
   </li>

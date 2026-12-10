@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/greboid/splitty/internal/expense"
-	"github.com/greboid/splitty/internal/money"
 )
 
 // receiptMonths is how many months of expenses a receipt shows before the
@@ -31,6 +30,8 @@ type ReceiptLine struct {
 	ExpenseID int64
 	Title     string
 	Sub       string
+	Total     int64 // follows Sub; 0 for none
+	Note      string
 	Amount    int64
 	Involved  bool // userID paid or owes some of it
 }
@@ -76,11 +77,10 @@ func receiptLine(e expense.Expense, names map[int64]string, userID, impact int64
 		line.Title = e.PaymentTitle(names, userID)
 		line.Sub = day
 		if impact == 0 {
-			line.Sub += ", " + money.Format(e.Total(), "")
+			line.Sub += ","
+			line.Total = e.Total()
 		}
-		if e.Notes != "" {
-			line.Sub += ", " + e.Notes
-		}
+		line.Note = e.Notes
 		return line
 	}
 	var payers []string
@@ -91,7 +91,8 @@ func receiptLine(e expense.Expense, names map[int64]string, userID, impact int64
 			payers = append(payers, names[s.UserID])
 		}
 	}
-	line.Sub = day + ", " + strings.Join(payers, " and ") + " paid " + money.Format(e.Total(), "")
+	line.Sub = day + ", " + strings.Join(payers, " and ") + " paid"
+	line.Total = e.Total()
 	return line
 }
 

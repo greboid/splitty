@@ -63,6 +63,9 @@ func Parse(s string) (Amount, error) {
 	if s == "" {
 		return 0, fmt.Errorf("%w: empty", ErrInvalid)
 	}
+	if spaced.MatchString(s) {
+		s = spaces.ReplaceAllString(s, "")
+	}
 	neg := false
 	if strings.HasPrefix(s, "-") {
 		neg = true
@@ -105,6 +108,12 @@ func Parse(s string) (Amount, error) {
 	}
 	return v, nil
 }
+
+// Some locales group thousands with spaces or apostrophes: "1 234,50".
+var (
+	spaces = regexp.MustCompile("[ \u00a0\u202f'’]")
+	spaced = regexp.MustCompile("^[-+]?\\d{1,3}(?:[ \u00a0\u202f'’]\\d{3})+(?:[.,]\\d{0,2})?$")
+)
 
 // MustParse is Parse for hard-coded literals in tests and templates.
 func MustParse(s string) Amount {

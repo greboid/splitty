@@ -39,10 +39,10 @@ func TestReceiptCarriesOlderMonthsForward(t *testing.T) {
 	if sum != r.Total {
 		t.Errorf("lines add up to %d, total says %d", sum, r.Total)
 	}
-	if l := r.Months[0].Lines[0]; l.Title != "Bob paid you" || l.Sub != "2 Jun, Cash" {
+	if l := r.Months[0].Lines[0]; l.Title != "Bob paid you" || l.Sub != "2 Jun" || l.Total != 0 || l.Note != "Cash" {
 		t.Errorf("payment line: %+v", l)
 	}
-	if l := r.Months[1].Lines[0]; l.Sub != "30 Apr, Bob paid 10.00" {
+	if l := r.Months[1].Lines[0]; l.Sub != "30 Apr, Bob paid" || l.Total != 1000 {
 		t.Errorf("bill line: %+v", l)
 	}
 

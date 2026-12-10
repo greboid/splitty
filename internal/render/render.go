@@ -14,11 +14,13 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -60,6 +62,7 @@ type Common struct {
 	LoggedIn    bool
 	Currency    string
 	Symbol      string
+	Numbers     NumberFormat
 	ScanEnabled bool
 	Path        string
 	Flash       string
@@ -72,17 +75,26 @@ type Common struct {
 	Version       string // VCS revision of the running binary; empty if unknown
 }
 
+func (c Common) numbers() NumberFormat { return c.Numbers }
+
 // User is the minimal view of the logged-in user needed by templates.
 type User struct {
 	Name    string
 	IsGuest bool
 }
 
+type localPage struct {
+	name    string
+	numbers NumberFormat
+}
+
 // Renderer holds one compiled template set per page plus app-wide settings.
 type Renderer struct {
 	SecureCookies bool // set by main from -cookie-secure
 
-	pages       map[string]*template.Template
+	pages       map[string]*template.Template // never executed, so they can be cloned
+	mu          sync.Mutex
+	local       map[localPage]*template.Template
 	currency    string
 	symbol      string
 	scanEnabled bool
@@ -96,21 +108,6 @@ type Renderer struct {
 // non-empty, is shown at the bottom of the sidebar.
 func New(fsys fs.FS, currency, symbol string, scanEnabled bool, assetVersion, version string) (*Renderer, error) {
 	funcs := template.FuncMap{
-		"money": func(v int64) string { return format(v, symbol) },
-		"moneySigned": func(v int64) string {
-			if v > 0 {
-				return "+" + format(v, symbol)
-			}
-			return format(v, symbol)
-		},
-		// signed is for columns of figures, which leave the currency out.
-		"signed": func(v int64) string {
-			if v > 0 {
-				return "+" + format(v, "")
-			}
-			return format(v, "")
-		},
-		"amount":    func(v int64) string { return format(v, "") },
 		"abs":       func(v int64) int64 { return max(v, -v) },
 		"list":      func(items ...string) []string { return items },
 		"join":      strings.Join,
@@ -128,11 +125,15 @@ func New(fsys fs.FS, currency, symbol string, scanEnabled bool, assetVersion, ve
 	}
 	r := &Renderer{
 		pages:       map[string]*template.Template{},
+		local:       map[localPage]*template.Template{},
 		currency:    currency,
 		symbol:      symbol,
 		scanEnabled: scanEnabled,
 		version:     version,
 	}
+
+	// Placeholders for parsing; page swaps in the reader's.
+	maps.Copy(funcs, r.amountFuncs(NumberFormat{}))
 
 	pages, err := fs.Glob(fsys, "*.html")
 	if err != nil {
@@ -165,6 +166,7 @@ func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
 	c := Common{
 		Currency:    r.currency,
 		Symbol:      r.symbol,
+		Numbers:     numberFormat(req.Header.Get("Accept-Language")),
 		ScanEnabled: r.scanEnabled,
 		Path:        req.URL.Path,
 		Version:     r.version,
@@ -225,21 +227,56 @@ func baseURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-func format(v int64, symbol string) string {
-	sign := ""
-	if v < 0 {
-		sign = "−"
-		v = -v
+// amountFuncs are the template functions that depend on the reader's locale.
+func (r *Renderer) amountFuncs(n NumberFormat) template.FuncMap {
+	plus := func(v int64) string {
+		if v > 0 {
+			return "+"
+		}
+		return ""
 	}
-	return fmt.Sprintf("%s%s%d.%02d", sign, symbol, v/100, v%100)
+	stored := amountRe(r.symbol)
+	return template.FuncMap{
+		"money":       func(v int64) string { return n.format(v, r.symbol) },
+		"moneySigned": func(v int64) string { return plus(v) + n.format(v, r.symbol) },
+		// signed and amount are for columns of figures, which leave the currency out.
+		"signed":       func(v int64) string { return plus(v) + n.format(v, "") },
+		"amount":       func(v int64) string { return n.format(v, "") },
+		"localAmounts": func(text string) string { return n.reformat(stored, r.symbol, text) },
+	}
+}
+
+// page returns the named page's templates for a number format. There are few
+// distinct formats, so each one's set is kept.
+func (r *Renderer) page(name string, n NumberFormat) (*template.Template, error) {
+	base, ok := r.pages[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown template %q", name)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := localPage{name, n}
+	if t, ok := r.local[key]; ok {
+		return t, nil
+	}
+	t, err := base.Clone()
+	if err != nil {
+		return nil, err
+	}
+	r.local[key] = t.Funcs(r.amountFuncs(n))
+	return t, nil
 }
 
 // Render writes the named page (e.g. "dashboard.html") wrapped in the
 // layout. data must include render.Common (usually via struct embedding).
 func (r *Renderer) Render(w http.ResponseWriter, status int, name string, data any) {
-	t, ok := r.pages[name]
-	if !ok {
-		slog.Error("unknown template", "template", name)
+	numbers := numberFormat("")
+	if d, ok := data.(interface{ numbers() NumberFormat }); ok {
+		numbers = d.numbers()
+	}
+	t, err := r.page(name, numbers)
+	if err != nil {
+		slog.Error("load template", "template", name, "error", err)
 		http.Error(w, "template not found", http.StatusInternalServerError)
 		return
 	}

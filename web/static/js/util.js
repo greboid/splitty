@@ -1,9 +1,12 @@
 // Shared helpers for the Splitty client modules.
 
-export const symbol = document.documentElement.dataset.symbol || '£';
+const { symbol = '£', group = ',', decimal = '.', secondary = '3' } = document.documentElement.dataset;
 
 // Thousands separators; groups of two allow lakh-style grouping (1,00,000).
 const GROUPED = /^[1-9]\d{0,2}(?:[.,]\d{2,3})*[.,]\d{3}$/;
+
+// Some locales group thousands with spaces or apostrophes: "1 234,50".
+const SPACED = /^\+?\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?:[.,]\d{0,2})?$/;
 
 // parseAmount turns user input into integer minor units (pence), or null
 // when it isn't a valid non-negative amount. Mirrors internal/money.Parse:
@@ -12,6 +15,7 @@ const GROUPED = /^[1-9]\d{0,2}(?:[.,]\d{2,3})*[.,]\d{3}$/;
 export function parseAmount(text) {
   if (typeof text !== 'string') return null;
   let s = text.trim();
+  if (SPACED.test(s)) s = s.replace(/[\s'’]/g, '');
   if (s.startsWith('+')) s = s.slice(1);
   const i = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
   let major = i < 0 ? s : s.slice(0, i);
@@ -34,11 +38,18 @@ export function parseAmount(text) {
   return Number(major) * 100 + Number(minor.padEnd(2, '0'));
 }
 
-// formatAmount renders integer minor units with the currency symbol.
+// formatAmount renders integer minor units with the currency symbol, in the
+// same locale's format as the server (render.NumberFormat).
 export function formatAmount(minor) {
-  const sign = minor < 0 ? '-' : '';
+  const sign = minor < 0 ? '−' : '';
   const v = Math.abs(minor);
-  return `${sign}${symbol}${Math.floor(v / 100)}.${String(v % 100).padStart(2, '0')}`;
+  let whole = String(Math.floor(v / 100));
+  let grouped = '';
+  for (let size = 3; whole.length > size; size = Number(secondary)) {
+    grouped = group + whole.slice(-size) + grouped;
+    whole = whole.slice(0, -size);
+  }
+  return `${sign}${symbol}${whole}${grouped}${decimal}${String(v % 100).padStart(2, '0')}`;
 }
 
 // fetchJSON POSTs a body (FormData or object) and decodes a JSON response,
