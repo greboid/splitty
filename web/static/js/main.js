@@ -15,7 +15,7 @@ if ('serviceWorker' in navigator) {
 
 const forms = document.querySelectorAll('form.js-confirm[data-confirm]');
 
-// Mobile drawer: the sidebar slides in behind the ☰ toggle.
+// Mobile drawer: the sidebar slides in behind the Menu button.
 const sidebar = document.getElementById('sidebar');
 const navToggle = document.querySelector('.nav-toggle');
 const backdrop = document.getElementById('backdrop');
@@ -27,6 +27,11 @@ if (sidebar && navToggle) {
   };
   navToggle.addEventListener('click', () => setOpen(!document.body.classList.contains('sidebar-open')));
   backdrop?.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !document.body.classList.contains('sidebar-open')) return;
+    setOpen(false);
+    navToggle.focus();
+  });
   sidebar.addEventListener('click', (event) => {
     // Navigate and put the drawer away in one tap.
     if (event.target.closest('a')) setOpen(false);

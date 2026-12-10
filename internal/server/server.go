@@ -262,6 +262,7 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	names := map[int64]string{u.ID: u.Name, friend.ID: friend.Name}
+	debts := balance.Simplify(bexp)
 
 	var invite *auth.Invite
 	if friend.IsGuest && friend.Email != "" {
@@ -275,15 +276,16 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 
 	s.Render.Render(w, http.StatusOK, "friend.html", struct {
 		render.Common
-		Friend   user.User
-		GroupID  int64
-		YouOwe   int64
-		OwesYou  int64
-		Settle   group.SettleForm
-		Link     group.LinkForm
-		Invite   *auth.Invite // the user's pending invite for this friend
-		Receipt  group.Receipt
-		Activity []activity.Entry
+		Friend    user.User
+		GroupID   int64
+		YouOwe    int64
+		OwesYou   int64
+		Settle    group.SettleForm
+		SettleURL string
+		Link      group.LinkForm
+		Invite    *auth.Invite // the user's pending invite for this friend
+		Receipt   group.Receipt
+		Activity  []activity.Entry
 	}{
 		Common:  s.Render.CommonFrom(r, &render.User{Name: u.Name, IsGuest: u.IsGuest}),
 		Friend:  friend,
@@ -291,11 +293,12 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		YouOwe:  youOwe,
 		OwesYou: owesYou,
 		Settle: group.NewSettleForm(g.ID, u.ID, []user.User{*u, friend},
-			balance.Simplify(bexp), r.URL.Query()),
-		Link:     group.LinkForm{GuestID: friend.ID, Name: friend.Name, Email: friend.Email},
-		Invite:   invite,
-		Receipt:  group.NewReceipt(expenses, names, u.ID, r.URL.Query().Has("all")),
-		Activity: s.groupActivity(g.ID),
+			debts, r.URL.Query()),
+		SettleURL: group.YourSettleURL(g.ID, u.ID, debts),
+		Link:      group.LinkForm{GuestID: friend.ID, Name: friend.Name, Email: friend.Email},
+		Invite:    invite,
+		Receipt:   group.NewReceipt(expenses, names, u.ID, r.URL.Query().Has("all")),
+		Activity:  s.groupActivity(g.ID),
 	})
 }
 

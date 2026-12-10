@@ -8,7 +8,12 @@
   <div class="page-actions">
     <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/export.csv" download>Export</a>
     <a class="btn btn-ghost" href="/groups/{{.Group.ID}}/settings">Settings</a>
-    {{if not .Group.Archived}}<div class="action-bar"><a class="btn btn-primary" href="/groups/{{.Group.ID}}/expenses/new">Add expense</a></div>{{end}}
+    {{if or .SettleURL (not .Group.Archived)}}
+    <div class="action-bar">
+      {{if .SettleURL}}<a class="btn btn-ghost narrow-only" href="{{.SettleURL}}">Settle up</a>{{end}}
+      {{if not .Group.Archived}}<a class="btn btn-primary" href="/groups/{{.Group.ID}}/expenses/new">Add expense</a>{{end}}
+    </div>
+    {{end}}
   </div>
 </div>
 
@@ -38,13 +43,14 @@
       <header class="receipt-head">
         <h2><span class="wide-only">Your tab</span><span class="narrow-only">{{.Group.Name}}</span></h2>
         <p class="receipt-sub">Effect on your balance</p>
+        {{template "_receipt_balance" .Receipt}}
       </header>
       {{template "_receipt" .Receipt}}
     </article>
   </section>
 
   <div class="ledger-side">
-    <section class="section">
+    <section class="section" id="to-settle">
       <h2>To settle</h2>
       {{if .Debts}}
       <ul class="list">

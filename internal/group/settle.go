@@ -30,6 +30,22 @@ func SettleURL(groupID int64, d balance.Debt) string {
 	return fmt.Sprintf("/groups/%d?settle-from=%d&settle-to=%d#settle", groupID, d.From, d.To)
 }
 
+// YourSettleURL is where userID settles up: the form for their only debt in a
+// ledger, or the list when there are several. Empty when they are settled.
+func YourSettleURL(groupID, userID int64, debts []balance.Debt) string {
+	link := ""
+	for _, d := range debts {
+		if d.From != userID && d.To != userID {
+			continue
+		}
+		if link != "" {
+			return "#to-settle"
+		}
+		link = SettleURL(groupID, d)
+	}
+	return link
+}
+
 // NewSettleForm fills in the debt chosen by a SettleURL query or, failing
 // that, the most relevant one: what meID owes, then what they are owed.
 func NewSettleForm(groupID, meID int64, members []user.User, debts []balance.Debt, query url.Values) SettleForm {

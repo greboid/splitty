@@ -69,6 +69,7 @@ type groupPage struct {
 	Settle     SettleForm
 	TotalSpend int64
 	DraftID    string // the current user's unfinished expense draft, if any
+	SettleURL  string
 }
 
 // balanceExpenses converts stored expenses to the balance engine's shape.
@@ -260,6 +261,7 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("pending invites", "error", err)
 	}
+	page.SettleURL = YourSettleURL(g.ID, u.ID, debts)
 	page.CanSettle = len(page.Members) > 1
 	page.Settle = NewSettleForm(g.ID, u.ID, members, debts, r.URL.Query())
 	// Only surface drafts that hold something: a blank draft is just the

@@ -32,6 +32,11 @@
 </div>
 {{end}}
 
+{{/* On narrow screens the total is a long way down, so it's also at the top. */}}
+{{define "_receipt_balance"}}
+{{if ne .Total 0}}<p class="receipt-balance narrow-only">{{if lt .Total 0}}You owe{{else}}You're owed{{end}} <strong class="{{template "_sign" .Total}}">{{money (abs .Total)}}</strong></p>{{end}}
+{{end}}
+
 {{define "_settle"}}
 <details class="settle-box" id="settle"{{if .Open}} open{{end}}>
   <summary>Record a payment</summary>

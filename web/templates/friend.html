@@ -9,7 +9,7 @@
   </div>
   <div class="page-actions">
     <a class="btn btn-ghost" href="/groups/{{.GroupID}}/export.csv" download>Export</a>
-    <div class="action-bar"><a class="btn btn-primary" href="/groups/{{.GroupID}}/expenses/new">Add expense</a></div>
+    <div class="action-bar">{{if .SettleURL}}<a class="btn btn-ghost narrow-only" href="{{.SettleURL}}">Settle up</a>{{end}}<a class="btn btn-primary" href="/groups/{{.GroupID}}/expenses/new">Add expense</a></div>
   </div>
 </div>
 
@@ -19,6 +19,7 @@
       <header class="receipt-head">
         <h2><span class="wide-only">Your tab</span><span class="narrow-only">{{.Friend.Name}}</span></h2>
         <p class="receipt-sub">Just the two of you</p>
+        {{template "_receipt_balance" .Receipt}}
       </header>
       {{template "_receipt" .Receipt}}
     </article>
