@@ -23,6 +23,10 @@ Open the site (defaults to :8080), and create the first account.
 Everyone else joins through invite links you create when adding 
 members to a group.
 
+Session cookies are HTTPS-only by default, so logging in over plain HTTP only
+works on `localhost`. Put Splitty behind a TLS-terminating reverse proxy or,
+to use it over plain HTTP on a trusted LAN, set `COOKIE_SECURE=false`.
+
 ## Configuration
 
 Configuration is handled via cli flags or env flags. Each flag has an

@@ -6,9 +6,7 @@
     <p class="muted">{{dateFmt .Expense.Date}} · {{title .Expense.Category}} · {{.GroupName}}</p>
   </div>
   <div class="page-actions">
-    {{if not .Expense.IsPayment}}
     <a class="btn btn-secondary" href="/expenses/{{.Expense.ID}}/edit">Edit</a>
-    {{end}}
     <form method="post" action="/expenses/{{.Expense.ID}}/delete" class="inline-form js-confirm" data-confirm="Delete “{{.Expense.Description}}”?">
       <button type="submit" class="btn btn-danger">Delete</button>
     </form>

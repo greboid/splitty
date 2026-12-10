@@ -85,6 +85,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /groups", authed(http.HandlerFunc(s.GroupH.Create)))
 	mux.Handle("GET /groups/{id}", authed(http.HandlerFunc(s.GroupH.Detail)))
 	mux.Handle("POST /groups/{id}/members", authed(http.HandlerFunc(s.GroupH.AddMember)))
+	mux.Handle("POST /groups/{id}/invites/{invite}/renew", authed(http.HandlerFunc(s.GroupH.RenewInvite)))
+	mux.Handle("POST /groups/{id}/invites/{invite}/revoke", authed(http.HandlerFunc(s.GroupH.RevokeInvite)))
 	mux.Handle("POST /groups/{id}/settings", authed(http.HandlerFunc(s.GroupH.Settings)))
 	mux.Handle("POST /groups/{id}/settle", authed(http.HandlerFunc(s.GroupH.Settle)))
 	mux.Handle("GET /groups/{id}/export.csv", authed(http.HandlerFunc(s.exportCSV)))
@@ -102,6 +104,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /friends", authed(http.HandlerFunc(s.friendsAdd)))
 	mux.Handle("GET /friends/{id}", authed(http.HandlerFunc(s.friendDetail)))
 	mux.Handle("POST /friends/{id}", authed(http.HandlerFunc(s.friendOpen)))
+	mux.Handle("POST /friends/{id}/invite", authed(http.HandlerFunc(s.friendInvite)))
+	mux.Handle("POST /friends/{id}/invite/revoke", authed(http.HandlerFunc(s.friendInviteRevoke)))
 	mux.Handle("GET /activity", authed(s.ActivityH))
 	mux.Handle("POST /receipts", authed(http.HandlerFunc(s.ReceiptH.Upload)))
 	mux.Handle("POST /receipts/{file}/analyze", authed(http.HandlerFunc(s.ReceiptH.Analyze)))
@@ -170,51 +174,6 @@ func directPosition(brows []expense.BalanceRow, a, b int64) (aOwesB, bOwesA int6
 	return aOwesB, bOwesA
 }
 
-// --- dashboard ------------------------------------------------------------------
-
-type dashboardPage struct {
-	render.Common
-	TotalBalance int64 // user's net across everything (positive = owed to you)
-}
-
-// dashboard renders the total-balance chip: the user's net across all groups
-// plus their direct (friend) ledgers.
-func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
-	u := auth.UserFrom(r)
-	page := dashboardPage{Common: s.Render.CommonFrom(r, &render.User{Name: u.Name, IsGuest: u.IsGuest})}
-
-	groups, err := s.Groups.ForUser(u.ID)
-	if err != nil {
-		slog.Error("dashboard groups", "error", err)
-		http.Error(w, "database error", http.StatusInternalServerError)
-		return
-	}
-	for _, g := range groups {
-		if brows, err := s.Expenses.BalanceRows(g.ID); err == nil {
-			for _, br := range brows {
-				if br.UserID == u.ID {
-					page.TotalBalance += br.Paid - br.Owed
-				}
-			}
-		}
-	}
-
-	friends, err := s.Groups.Friends(u.ID)
-	if err != nil {
-		slog.Error("dashboard friends", "error", err)
-	}
-	for _, f := range friends {
-		if g, err := s.Groups.DirectBetween(u.ID, f.ID); err == nil {
-			if brows, err := s.Expenses.BalanceRows(g.ID); err == nil {
-				youOwe, owesYou := directPosition(brows, u.ID, f.ID)
-				page.TotalBalance += owesYou - youOwe
-			}
-		}
-	}
-
-	s.Render.Render(w, http.StatusOK, "dashboard.html", page)
-}
-
 // --- friends ------------------------------------------------------------------
 
 type friendRow struct {
@@ -279,7 +238,6 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bexp := group.BalanceExpenses(expenses)
-	net := balance.Net(bexp)
 	var youOwe, owesYou int64
 	for _, d := range balance.Pairwise(bexp) {
 		if d.From == u.ID && d.To == friendID {
@@ -313,24 +271,35 @@ func (s *Server) friendDetail(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 
+	var invite *auth.Invite
+	if friend.IsGuest && friend.Email != "" {
+		inv, found, err := s.Invites.PendingForFriend(friend.Email, u.ID)
+		if err != nil {
+			slog.Error("friend invite", "error", err)
+		} else if found {
+			invite = &inv
+		}
+	}
+
 	s.Render.Render(w, http.StatusOK, "friend.html", struct {
 		render.Common
 		Friend   user.User
-		MeID     int64
 		GroupID  int64
 		YouOwe   int64
 		OwesYou  int64
-		YourNet  int64
+		Settle   group.SettleForm
+		Invite   *auth.Invite // the user's pending invite for this friend
 		Expenses []expenseRow
 		Activity []activity.Entry
 	}{
-		Common:   s.Render.CommonFrom(r, &render.User{Name: u.Name, IsGuest: u.IsGuest}),
-		Friend:   friend,
-		MeID:     u.ID,
-		GroupID:  g.ID,
-		YouOwe:   youOwe,
-		OwesYou:  owesYou,
-		YourNet:  net[u.ID],
+		Common:  s.Render.CommonFrom(r, &render.User{Name: u.Name, IsGuest: u.IsGuest}),
+		Friend:  friend,
+		GroupID: g.ID,
+		YouOwe:  youOwe,
+		OwesYou: owesYou,
+		Settle: group.NewSettleForm(g.ID, u.ID, []user.User{*u, friend},
+			balance.Simplify(bexp), r.URL.Query()),
+		Invite:   invite,
 		Expenses: rows,
 		Activity: s.groupActivity(g.ID),
 	})
@@ -513,9 +482,9 @@ func (s *Server) friendsAdd(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, fmt.Sprintf("/friends/%d", friend.ID), http.StatusSeeOther)
 }
 
-// inviteFriend opens the ledger with a not-yet-registered email and flashes
-// an invite link for it. Re-adding the same email re-issues a fresh link
-// (e.g. when the first one was lost) without duplicating the friend.
+// inviteFriend opens the ledger with a not-yet-registered email and shows an
+// invite link for it. Re-adding the same email replaces the link (e.g. when
+// the first one was lost) without duplicating the friend.
 func (s *Server) inviteFriend(w http.ResponseWriter, r *http.Request, u *user.User, email string) {
 	friend, err := s.findOrCreateInvitedGuest(email, u.ID)
 	if err != nil {
@@ -528,14 +497,72 @@ func (s *Server) inviteFriend(w http.ResponseWriter, r *http.Request, u *user.Us
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	token, err := s.Invites.Create(email, 0, u.ID)
+	if s.createFriendInvite(w, r, u, friend) {
+		s.Activity.Append(ledger.ID, 0, u.ID, activity.MemberAdded, u.Name+" invited "+email)
+	}
+}
+
+// createFriendInvite replaces any earlier invite the user made for the friend
+// and redirects to the friend page showing the new link.
+func (s *Server) createFriendInvite(w http.ResponseWriter, r *http.Request, u *user.User, friend user.User) bool {
+	err := s.Invites.RevokeEmail(friend.Email, 0, u.ID)
+	var token string
+	if err == nil {
+		token, err = s.Invites.Create(friend.Email, 0, u.ID)
+	}
 	if err != nil {
+		slog.Error("create friend invite", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return false
+	}
+	render.RedirectInvite(w, r, fmt.Sprintf("/friends/%d", friend.ID), friend.Email, token)
+	return true
+}
+
+// invitedFriend resolves the {id} of an invited friend who hasn't joined yet.
+func (s *Server) invitedFriend(w http.ResponseWriter, r *http.Request, u *user.User) (user.User, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		s.notFound(w, r)
+		return user.User{}, false
+	}
+	friends, err := s.Groups.Friends(u.ID)
+	if err != nil {
+		slog.Error("friend invite", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return user.User{}, false
+	}
+	for _, f := range friends {
+		if f.ID == id && f.IsGuest && f.Email != "" {
+			return f, true
+		}
+	}
+	s.notFound(w, r)
+	return user.User{}, false
+}
+
+// friendInvite serves POST /friends/{id}/invite: a fresh link for a friend
+// who hasn't joined yet.
+func (s *Server) friendInvite(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r)
+	if friend, ok := s.invitedFriend(w, r, u); ok {
+		s.createFriendInvite(w, r, u, friend)
+	}
+}
+
+// friendInviteRevoke serves POST /friends/{id}/invite/revoke.
+func (s *Server) friendInviteRevoke(w http.ResponseWriter, r *http.Request) {
+	u := auth.UserFrom(r)
+	friend, ok := s.invitedFriend(w, r, u)
+	if !ok {
+		return
+	}
+	if err := s.Invites.RevokeEmail(friend.Email, 0, u.ID); err != nil {
+		slog.Error("revoke friend invite", "error", err)
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	s.Activity.Append(ledger.ID, 0, u.ID, activity.MemberAdded, "An invite was sent to "+email)
-	link := baseURL(r) + "/invite/" + token
-	redirectFlash(w, r, "/friends", "Invite created — send this link: "+link, "ok")
+	redirectFlash(w, r, fmt.Sprintf("/friends/%d", friend.ID), "Invite revoked. The link no longer works.", "ok")
 }
 
 // findOrCreateInvitedGuest resolves the placeholder friend for an invited
@@ -587,16 +614,4 @@ func (s *Server) findOrCreateGuest(name string, invitedBy int64) (user.User, err
 // redirectFlash mirrors the auth/group helpers without an import cycle.
 func redirectFlash(w http.ResponseWriter, r *http.Request, path, flash, kind string) {
 	http.Redirect(w, r, path+"?flash="+url.QueryEscape(flash)+"&flash-kind="+kind, http.StatusSeeOther)
-}
-
-// baseURL mirrors group.baseURL: scheme+host for invite links.
-func baseURL(r *http.Request) string {
-	scheme := "https"
-	if r.TLS == nil {
-		scheme = "http"
-	}
-	if fwd := r.Header.Get("X-Forwarded-Proto"); fwd != "" {
-		scheme = fwd
-	}
-	return scheme + "://" + r.Host
 }

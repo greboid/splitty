@@ -1,8 +1,122 @@
 {{define "title"}}Dashboard{{end}}
+
+{{define "_net"}}<span class="list-amount {{if lt . 0}}negative{{else if gt . 0}}positive{{end}}">{{if lt . 0}}you owe {{money (abs .)}}{{else if gt . 0}}owes you {{money .}}{{else}}even overall{{end}}</span>{{end}}
+
 {{define "content"}}
-<div class="balance-hero card balance-center {{if not .TotalBalance}}balanced{{end}}">
-  <span class="balance-label">Total balance</span>
-  <span class="balance-big">{{if gt .TotalBalance 0}}You are owed{{else if lt .TotalBalance 0}}You owe{{else}}All settled up{{end}}</span>
-  {{if ne .TotalBalance 0}}<span class="balance-amount">{{money .TotalBalance}}</span>{{end}}
+<div class="page-head">
+  <h1>Dashboard</h1>
+  {{if eq (len .AddTo) 1}}
+  <a class="btn btn-primary" href="{{(index .AddTo 0).URL}}">Add expense</a>
+  {{else if .AddTo}}
+  <details class="menu">
+    <summary class="btn btn-primary">Add expense</summary>
+    <div class="menu-items">
+      <span class="menu-title">Add to…</span>
+      {{range .AddTo}}<a href="{{.URL}}">{{.Name}}</a>{{end}}
+    </div>
+  </details>
+  {{end}}
 </div>
+
+{{if not .AddTo}}
+<section class="card">
+  <h2>Get started</h2>
+  <p class="muted">Create a group for a household or a trip, or add one friend to track expenses with directly.</p>
+  <div class="grid-2">
+    <form method="post" action="/groups">
+      <div class="field">
+        <label for="start-group">New group</label>
+        <input type="text" id="start-group" name="name" placeholder="Summer holiday" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Create group</button>
+    </form>
+    <form method="post" action="/friends">
+      <div class="field">
+        <label for="start-friend">New friend</label>
+        <input type="text" id="start-friend" name="identity" placeholder="Email or name" required>
+      </div>
+      <button type="submit" class="btn btn-secondary">Add friend</button>
+    </form>
+  </div>
+</section>
+{{else}}
+
+<section class="stats" aria-label="Your balance">
+  <div class="stat stat-net">
+    <span class="stat-label">Overall</span>
+    <span class="stat-value {{if lt .Net 0}}negative{{else if gt .Net 0}}positive{{end}}">{{moneySigned .Net}}</span>
+    <span class="stat-note">{{if lt .Net 0}}you owe more than you're owed{{else if gt .Net 0}}you're owed more than you owe{{else if .People}}what you owe and are owed cancel out{{else}}all settled up{{end}}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">You owe</span>
+    <span class="stat-value {{if .YouOwe}}negative{{end}}">{{money .YouOwe}}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">You're owed</span>
+    <span class="stat-value {{if .OwedYou}}positive{{end}}">{{money .OwedYou}}</span>
+  </div>
+</section>
+
+{{range .Drafts}}
+<div class="draft-banner">
+  <span>Unfinished expense{{if .Description}} “{{.Description}}”{{end}} in {{.GroupName}}.</span>
+  <span class="draft-banner-actions">
+    <a class="btn btn-primary btn-small" href="/drafts/{{.ID}}">Resume</a>
+  </span>
+</div>
+{{end}}
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Balances</h2></div>
+    {{if .People}}
+    <ul class="list">
+      {{range .People}}
+      {{$single := eq (len .Ledgers) 1}}
+      <li class="person">
+        <div class="person-head">
+          <span class="list-main">{{.Name}}</span>
+          {{template "_net" .Net}}
+        </div>
+        {{range .Ledgers}}
+        <div class="person-ledger">
+          <a href="{{.URL}}">{{.Name}}</a>
+          {{if not $single}}{{template "_net" .Net}}{{end}}
+          <a class="btn btn-secondary btn-small" href="{{.SettleURL}}">Settle up</a>
+        </div>
+        {{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="muted">You're all settled up.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Groups</h2><a class="btn btn-ghost btn-small" href="/groups">All</a></div>
+    {{if .Groups}}
+    <ul class="list">
+      {{range .Groups}}
+      <li class="list-row">
+        <a class="list-main" href="/groups/{{.ID}}">{{.Name}}</a>
+        <span class="list-amount {{if lt .Net 0}}negative{{else if gt .Net 0}}positive{{end}}">{{if lt .Net 0}}you owe {{money (abs .Net)}}{{else if gt .Net 0}}you're owed {{money .Net}}{{else}}settled up{{end}}</span>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="muted">You're not in any groups yet.</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Recent activity</h2><a class="btn btn-ghost btn-small" href="/activity">All</a></div>
+  {{if .Activity}}
+  {{template "_activity" .Activity}}
+  {{else}}
+  <p class="muted">Nothing has happened yet.</p>
+  {{end}}
+</section>
+{{end}}
 {{end}}

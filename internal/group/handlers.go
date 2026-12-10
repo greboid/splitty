@@ -40,9 +40,12 @@ func (h *Handlers) common(r *http.Request, u *user.User) render.Common {
 }
 
 type debtView struct {
-	FromName string
-	ToName   string
-	Amount   int64
+	FromName  string
+	ToName    string
+	FromYou   bool
+	ToYou     bool
+	Amount    int64
+	SettleURL string
 }
 
 type expenseRow struct {
@@ -70,6 +73,7 @@ type groupPage struct {
 	Pending    []auth.Invite
 	Activity   []activity.Entry
 	CanSettle  bool
+	Settle     SettleForm
 	TotalSpend int64
 	DraftID    string // the current user's unfinished expense draft, if any
 }
@@ -230,9 +234,11 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 		page.Members = append(page.Members, row)
 	}
 
-	for _, d := range balance.Simplify(bexp) {
+	debts := balance.Simplify(bexp)
+	for _, d := range debts {
 		page.Debts = append(page.Debts, debtView{
 			FromName: names[d.From], ToName: names[d.To], Amount: d.Amount,
+			FromYou: d.From == u.ID, ToYou: d.To == u.ID, SettleURL: SettleURL(g.ID, d),
 		})
 	}
 
@@ -262,6 +268,7 @@ func (h *Handlers) Detail(w http.ResponseWriter, r *http.Request) {
 		slog.Error("group activity", "error", err)
 	}
 	page.CanSettle = len(page.Members) > 1
+	page.Settle = NewSettleForm(g.ID, u.ID, members, debts, r.URL.Query())
 	// Only surface drafts that hold something: a blank draft is just the
 	// remnant of an aborted "Add expense" click.
 	if d, found, err := h.Expenses.FindDraft(u.ID, g.ID); err != nil {
@@ -327,14 +334,18 @@ func (h *Handlers) AddMember(w http.ResponseWriter, r *http.Request) {
 			redirectFlash(w, r, back, existing.Name+" has been added to the group.", "ok")
 			return
 		}
-		token, err := h.Invites.Create(strings.ToLower(ident), g.ID, u.ID)
+		email := strings.ToLower(ident)
+		if err := h.Invites.RevokeEmail(email, g.ID, u.ID); err != nil {
+			http.Error(w, "database error", http.StatusInternalServerError)
+			return
+		}
+		token, err := h.Invites.Create(email, g.ID, u.ID)
 		if err != nil {
 			http.Error(w, "database error", http.StatusInternalServerError)
 			return
 		}
-		link := baseURL(r) + "/invite/" + token
-		h.Activity.Append(g.ID, 0, u.ID, activity.MemberAdded, "An invite was sent to "+ident+" for "+g.Name)
-		redirectFlash(w, r, back, "Invite created — send this link: "+link, "ok")
+		h.Activity.Append(g.ID, 0, u.ID, activity.MemberAdded, u.Name+" invited "+email+" to "+g.Name)
+		render.RedirectInvite(w, r, back, email, token)
 		return
 	}
 
@@ -364,6 +375,55 @@ func (h *Handlers) findOrCreateGuest(groupID int64, name string, invitedBy int64
 		return 0, err
 	}
 	return guest.ID, h.Store.AddMember(groupID, guest.ID)
+}
+
+// invitePath resolves the {id} and {invite} path values for a group member.
+func (h *Handlers) invitePath(w http.ResponseWriter, r *http.Request) (groupID, inviteID int64, ok bool) {
+	groupID, err1 := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	inviteID, err2 := strconv.ParseInt(r.PathValue("invite"), 10, 64)
+	if err1 != nil || err2 != nil {
+		h.notFound(w, r)
+		return 0, 0, false
+	}
+	if member, _ := h.Store.IsMember(groupID, h.currentUser(r).ID); !member {
+		h.notFound(w, r)
+		return 0, 0, false
+	}
+	return groupID, inviteID, true
+}
+
+// RenewInvite serves POST /groups/{id}/invites/{invite}/renew: a fresh link
+// for a pending invite, replacing the old one.
+func (h *Handlers) RenewInvite(w http.ResponseWriter, r *http.Request) {
+	groupID, inviteID, ok := h.invitePath(w, r)
+	if !ok {
+		return
+	}
+	email, token, err := h.Invites.Renew(inviteID, groupID)
+	if errors.Is(err, auth.ErrNotFound) {
+		redirectFlash(w, r, groupURL(groupID), "That invite has already been used or revoked.", "error")
+		return
+	}
+	if err != nil {
+		slog.Error("renew invite", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	render.RedirectInvite(w, r, groupURL(groupID), email, token)
+}
+
+// RevokeInvite serves POST /groups/{id}/invites/{invite}/revoke.
+func (h *Handlers) RevokeInvite(w http.ResponseWriter, r *http.Request) {
+	groupID, inviteID, ok := h.invitePath(w, r)
+	if !ok {
+		return
+	}
+	if err := h.Invites.Revoke(inviteID, groupID); err != nil {
+		slog.Error("revoke invite", "error", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	redirectFlash(w, r, groupURL(groupID), "Invite revoked. The link no longer works.", "ok")
 }
 
 // Settings serves POST /groups/{id}/settings.
@@ -433,13 +493,22 @@ func (h *Handlers) Settle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	date := strings.TrimSpace(r.PostFormValue("date"))
+	if date == "" {
+		date = time.Now().Format("2006-01-02")
+	} else if _, err := time.Parse("2006-01-02", date); err != nil {
+		redirectFlash(w, r, groupURL(g.ID), "The date must be in YYYY-MM-DD format.", "error")
+		return
+	}
+
 	members, _ := h.Store.Members(g.ID)
 	names := nameMap(members)
 	e := &expense.Expense{
 		GroupID:     g.ID,
-		Description: fmt.Sprintf("Payment from %s to %s", names[fromID], names[toID]),
+		Description: expense.PaymentDescription(names[fromID], names[toID]),
 		Category:    "payment",
-		Date:        time.Now().Format("2006-01-02"),
+		Date:        date,
+		Notes:       strings.TrimSpace(r.PostFormValue("notes")),
 		IsPayment:   true,
 		SplitMode:   expense.SplitEven,
 		CreatedBy:   u.ID,
@@ -466,18 +535,6 @@ func (h *Handlers) notFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func groupURL(id int64) string { return fmt.Sprintf("/groups/%d", id) }
-
-// baseURL reconstructs the scheme+host for invite links.
-func baseURL(r *http.Request) string {
-	scheme := "https"
-	if r.TLS == nil {
-		scheme = "http"
-	}
-	if fwd := r.Header.Get("X-Forwarded-Proto"); fwd != "" {
-		scheme = fwd
-	}
-	return scheme + "://" + r.Host
-}
 
 // redirectFlash is duplicated from auth to avoid an import direction problem.
 func redirectFlash(w http.ResponseWriter, r *http.Request, path, flash, kind string) {

@@ -31,6 +31,9 @@ type Share struct {
 	UserID int64
 	Paid   int64
 	Owed   int64
+	// Weight is the split input behind Owed: basis points for percent, the
+	// count for shares, 1 for even participants. 0 means not recorded.
+	Weight int64
 }
 
 type Item struct {
@@ -79,6 +82,11 @@ func (e Expense) Payers() []Share {
 		}
 	}
 	return out
+}
+
+// PaymentDescription is the generated description of a settle-up payment.
+func PaymentDescription(from, to string) string {
+	return "Payment from " + from + " to " + to
 }
 
 // IsValidPaymentShape reports whether shares encode a settle-up payment:

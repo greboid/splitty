@@ -1,0 +1,78 @@
+{{define "_settle"}}
+<details class="settle-box" id="settle"{{if .Open}} open{{end}}>
+  <summary>Settle up</summary>
+  <form method="post" action="/groups/{{.GroupID}}/settle" class="settle-form" data-debts="{{.Debts}}">
+    {{template "_payment_parties" .}}
+    <div class="field">
+      <label for="payment-notes">Note <small>(optional)</small></label>
+      <input type="text" id="payment-notes" name="notes" placeholder="Bank transfer">
+    </div>
+    <button type="submit" class="btn btn-primary">Record payment</button>
+  </form>
+</details>
+{{end}}
+
+{{define "_payment_parties"}}
+<div class="field-pair">
+  <div class="field">
+    <label for="payment-from">Who paid</label>
+    <select id="payment-from" name="from" required>
+      {{range .Members}}<option value="{{.ID}}"{{if eq .ID $.FromID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="payment-to">Who received it</label>
+    <select id="payment-to" name="to" required>
+      {{range .Members}}<option value="{{.ID}}"{{if eq .ID $.ToID}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="payment-amount">Amount</label>
+    <input type="text" id="payment-amount" name="amount" inputmode="decimal" placeholder="0.00" value="{{.Amount}}" required>
+  </div>
+  <div class="field">
+    <label for="payment-date">Date</label>
+    <input type="date" id="payment-date" name="date" value="{{.Date}}" required>
+  </div>
+</div>
+{{end}}
+
+{{define "_expenses"}}
+<table class="table table-stack">
+  <thead>
+    <tr><th>Date</th><th>Description</th><th>Paid by</th><th class="num">Total</th><th class="num">Your impact</th></tr>
+  </thead>
+  <tbody>
+    {{range .}}
+    <tr{{if .Expense.IsPayment}} class="row-payment"{{end}}>
+      <td class="cell-date">{{dateFmt .Expense.Date}}</td>
+      <td class="cell-main">
+        {{if .Expense.IsPayment}}<span class="tag tag-payment">payment</span> {{end}}
+        <a href="/expenses/{{.Expense.ID}}">{{.Expense.Description}}</a>
+      </td>
+      <td class="cell-by">{{.PaidBy}}</td>
+      <td class="cell-total num">{{money .Expense.Total}}</td>
+      <td class="cell-impact num {{if lt .YourImpact 0}}negative{{else if gt .YourImpact 0}}positive{{end}}">
+        {{if eq .YourImpact 0}}—{{else}}{{moneySigned .YourImpact}}{{end}}
+      </td>
+    </tr>
+    {{end}}
+  </tbody>
+</table>
+{{end}}
+
+{{define "_activity"}}
+<ul class="activity-list">
+  {{range .}}
+  <li class="activity-row">
+    <span class="activity-icon icon-{{.Type}}" aria-hidden="true">{{if eq .Type "payment_added"}}⇄{{else if eq .Type "expense_deleted"}}✕{{else if eq .Type "group_created"}}☆{{else if eq .Type "joined_group"}}☺{{else if eq .Type "member_added"}}+{{else if eq .Type "expense_updated"}}✎{{else}}≡{{end}}</span>
+    <div class="activity-body">
+      <span class="activity-detail">{{if .ExpenseID}}<a href="/expenses/{{.ExpenseID}}">{{.Detail}}</a>{{else}}{{.Detail}}{{end}}</span>
+      <span class="activity-meta">
+        {{if .GroupName}}<a href="/groups/{{.GroupID}}">{{.GroupName}}</a> · {{end}}{{datetime .CreatedAt}}
+      </span>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{end}}

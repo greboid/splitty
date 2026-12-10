@@ -20,7 +20,7 @@ const (
 type Entry struct {
 	ID        int64
 	GroupID   int64 // 0 = global
-	ExpenseID int64 // 0 = none
+	ExpenseID int64 // 0 = none, or since deleted
 	ActorName string
 	ActorID   int64
 	Type      string
@@ -40,9 +40,13 @@ func (s *Store) Append(groupID, expenseID, actorID int64, typ, detail string) er
 	return err
 }
 
-// ForGroup returns the newest entries for one group.
+// ForGroup returns the newest entries for one group, without its name.
 func (s *Store) ForGroup(groupID int64, limit int) ([]Entry, error) {
-	return s.query(`WHERE a.group_id = ?`, groupID, 0, limit)
+	entries, err := s.query(`WHERE a.group_id = ?`, groupID, 0, limit)
+	for i := range entries {
+		entries[i].GroupName = ""
+	}
+	return entries, err
 }
 
 // ForUser returns the newest entries across every group the user belongs to.
@@ -50,11 +54,10 @@ func (s *Store) ForUser(userID int64, limit int) ([]Entry, error) {
 	return s.query(`WHERE a.group_id IS NULL OR a.group_id IN (SELECT group_id FROM memberships WHERE user_id = ?)`, userID, userID, limit)
 }
 
-// query names direct ledgers after the member who isn't viewerID; a viewerID
-// of 0 is fine where the group name isn't shown.
+// query names direct ledgers after the member who isn't viewerID.
 func (s *Store) query(where string, arg, viewerID int64, limit int) ([]Entry, error) {
 	rows, err := s.DB.Query(`
-		SELECT a.id, COALESCE(a.group_id, 0), COALESCE(a.expense_id, 0),
+		SELECT a.id, COALESCE(a.group_id, 0), COALESCE(e.id, 0),
 		       COALESCE(u.name, ''), COALESCE(a.actor_id, 0), a.type, a.detail,
 		       CASE WHEN g.kind = 'direct' THEN COALESCE((
 		           SELECT o.name FROM memberships m JOIN users o ON o.id = m.user_id
@@ -63,6 +66,7 @@ func (s *Store) query(where string, arg, viewerID int64, limit int) ([]Entry, er
 		FROM activity a
 		LEFT JOIN users u ON u.id = a.actor_id
 		LEFT JOIN groups g ON g.id = a.group_id
+		LEFT JOIN expenses e ON e.id = a.expense_id AND e.deleted_at IS NULL
 		`+where+`
 		ORDER BY a.id DESC LIMIT ?`, viewerID, arg, limit)
 	if err != nil {

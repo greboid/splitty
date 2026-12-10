@@ -432,16 +432,12 @@ func TestEditPaymentRoundTrip(t *testing.T) {
 		t.Fatalf("setup left balances unsettled:\n%s", body)
 	}
 
-	// The payment edit form carries the payment hint and pre-fills the
-	// payment as payer Bob 15.00 + exact 15.00 for Alice (in the JSON
-	// payload the JS editor reads; quotes are HTML-escaped there).
+	// Payments get their own form: who paid, who received, how much.
 	_, editBody := a.get(t, "/expenses/2/edit")
 	for _, want := range []string{
-		"settle-up payment",
-		`name="payer_id_0"`,
-		"&#34;mode&#34;:&#34;exact&#34;",
-		"&#34;amount&#34;:&#34;15.00&#34;",
-		"&#34;exact&#34;:{&#34;1&#34;:&#34;15.00&#34;}",
+		`<option value="2" selected>Bob</option>`,
+		`<option value="1" selected>Alice</option>`,
+		`value="15.00"`,
 	} {
 		if !strings.Contains(editBody, want) {
 			t.Errorf("payment edit form missing %q", want)
@@ -450,9 +446,7 @@ func TestEditPaymentRoundTrip(t *testing.T) {
 
 	// Save the form as rendered, plus a notes tweak.
 	a.postOK(t, "/expenses/2/edit", strings.Join([]string{
-		"description=Payment+from+Bob+to+Alice", "date=2026-09-05", "category=payment",
-		"split_mode=exact", "payer_id_0=2", "payer_amount_0=15.00", "exact_1=15.00",
-		"notes=adjusted",
+		"from=2", "to=1", "amount=15.00", "date=2026-09-05", "notes=adjusted",
 	}, "&"))
 
 	// The ledger is unchanged.
@@ -465,6 +459,15 @@ func TestEditPaymentRoundTrip(t *testing.T) {
 	_, actBody := a.get(t, "/activity")
 	if !strings.Contains(actBody, "notes changed") {
 		t.Errorf("activity entry should describe the change:\n%s", actBody)
+	}
+
+	// Swapping the direction renames the payment to match.
+	a.postOK(t, "/expenses/2/edit", "from=1&to=2&amount=15&date=2026-09-05")
+	if _, body = a.get(t, "/expenses/2"); !strings.Contains(body, "Payment from Alice to Bob") {
+		t.Error("swapped payment kept its old description")
+	}
+	if resp := a.post(t, "/expenses/2/edit", "from=1&to=1&amount=15&date=2026-09-05"); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("self-payment edit: %d, want 422", resp.StatusCode)
 	}
 }
 
@@ -553,34 +556,31 @@ func TestInviteFlow(t *testing.T) {
 	}
 }
 
+// inviteToken takes the token from the redirect after creating an invite, the
+// only place it is exposed.
+func inviteToken(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	loc, err := resp.Location()
+	if err != nil || loc.Query().Get("invite") == "" {
+		t.Fatalf("no invite token in redirect %v", loc)
+	}
+	return loc.Query().Get("invite")
+}
+
 // inviteTokenFromGroup re-posts the member add and pulls the token from the
 // flash redirect (the only place the raw token is exposed).
 func inviteTokenFromGroup(t *testing.T, a *app) string {
 	t.Helper()
 	resp := a.postOK(t, "/groups/1/members", "identity=frank2@example.com")
-	loc, _ := resp.Location()
-	flash := loc.Query().Get("flash")
-	idx := strings.Index(flash, "/invite/")
-	if idx < 0 {
-		return ""
-	}
-	return strings.TrimPrefix(flash[idx:], "/invite/")
+	return inviteToken(t, resp)
 }
 
-// The flash contains the raw token; fetch it from the redirect target.
 func TestInviteLinkInFlash(t *testing.T) {
 	a := newApp(t)
 	a.setupUser(t, "Alice", "alice@example.com", "password123")
 	a.postOK(t, "/groups", "name=Trip")
 	resp := a.postOK(t, "/groups/1/members", "identity=grace@example.com")
-	loc, _ := resp.Location()
-	raw, _ := url.Parse(loc.String())
-	flash := raw.Query().Get("flash")
-	idx := strings.Index(flash, "/invite/")
-	if idx < 0 {
-		t.Fatalf("flash %q has no invite link", flash)
-	}
-	token := strings.TrimPrefix(flash[idx:], "/invite/")
+	token := inviteToken(t, resp)
 
 	// Third user cannot see Alice's group (404: no existence leak).
 	other := newApp(t)
@@ -604,13 +604,7 @@ func TestGuestUpgradeViaInvite(t *testing.T) {
 	// Invite the guest's email... guests have no email; invite a fresh one,
 	// and confirm a guest can't be found by it.
 	resp := a.postOK(t, "/groups/1/members", "identity=dora@example.com")
-	loc, _ := resp.Location()
-	flash := loc.Query().Get("flash")
-	idx := strings.Index(flash, "/invite/")
-	if idx < 0 {
-		t.Fatalf("expected invite link in flash %q", flash)
-	}
-	token := strings.TrimPrefix(flash[idx:], "/invite/")
+	token := inviteToken(t, resp)
 	a.postOK(t, "/invite/"+token, "name=Dora Smith&password=dorapass1")
 
 	// The claim creates a full account joined to the group; the name-only
@@ -646,23 +640,15 @@ func TestFriendInviteFlow(t *testing.T) {
 
 	// An unknown email becomes an invited friend with a shareable link.
 	resp = a.postOK(t, "/friends", "identity=Frank@Example.com")
-	loc, _ := resp.Location()
-	flash := loc.Query().Get("flash")
-	idx := strings.Index(flash, "/invite/")
-	if idx < 0 {
-		t.Fatalf("expected invite link in flash %q", flash)
-	}
-	token := strings.TrimPrefix(flash[idx:], "/invite/")
+	token := inviteToken(t, resp)
 
 	_, friendsBody := a.get(t, "/friends")
 	if !strings.Contains(friendsBody, "frank@example.com") || !strings.Contains(friendsBody, "invited") {
 		t.Error("friends page should list the placeholder as invited")
 	}
 
-	// Re-adding the same email re-issues a link without duplicating them.
-	if resp := a.postOK(t, "/friends", "identity=frank@example.com"); resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("re-invite: %d", resp.StatusCode)
-	}
+	// Re-adding the same email replaces the link without duplicating them.
+	token = inviteToken(t, a.postOK(t, "/friends", "identity=frank@example.com"))
 	var n int
 	if err := a.db.QueryRow(`SELECT COUNT(*) FROM users WHERE email = 'frank@example.com'`).Scan(&n); err != nil {
 		t.Fatal(err)
@@ -1022,9 +1008,9 @@ func TestCSRFBlocksForeignOrigin(t *testing.T) {
 	}
 }
 
-// Editing a percent (or shares) expense presents the stored owed amounts in
-// exact mode — the percentages are not stored, so exact is the faithful
-// presentation — and saving the untouched form reproduces the same shares.
+// A percent expense reopens as percentages. Rows from before those were
+// stored (weight 0) fall back to the exact owed amounts, and saving the
+// untouched form reproduces the same shares.
 func TestEditPercentExpenseRoundTrip(t *testing.T) {
 	a := newApp(t)
 	a.setupUser(t, "Alice", "alice@example.com", "password123")
@@ -1040,6 +1026,15 @@ func TestEditPercentExpenseRoundTrip(t *testing.T) {
 		t.Fatalf("edit page: %d", code)
 	}
 	payload := editPayload(t, body)
+	if payload.Mode != "percent" || payload.Percent["1"] != "33.33" || payload.Percent["2"] != "66.67" {
+		t.Fatalf("payload = %+v, want the percentages as entered", payload)
+	}
+
+	if _, err := a.db.Exec(`UPDATE expense_shares SET weight = 0`); err != nil {
+		t.Fatal(err)
+	}
+	_, body = a.get(t, "/expenses/1/edit")
+	payload = editPayload(t, body)
 	if payload.Mode != "exact" {
 		t.Fatalf("payload mode = %q, want exact", payload.Mode)
 	}
@@ -1090,8 +1085,10 @@ func TestEditPageNoJSFallbackFidelity(t *testing.T) {
 // editPayload extracts the JSON payload the edit page embeds for
 // expense-form.js (the attribute is HTML-escaped).
 type editPagePayload struct {
-	Mode  string            `json:"mode"`
-	Exact map[string]string `json:"exact"`
+	Mode         string            `json:"mode"`
+	Exact        map[string]string `json:"exact"`
+	Percent      map[string]string `json:"percent"`
+	Participants []int64           `json:"participants"`
 }
 
 func editPayload(t *testing.T, body string) editPagePayload {
@@ -1203,6 +1200,144 @@ func TestGroupListCountsMembersWithoutExpenses(t *testing.T) {
 	a.postOK(t, "/groups/1/members", "identity=Bob")
 	if _, body := a.get(t, "/groups"); !strings.Contains(body, "2 members") {
 		t.Error("group list should count members before any expenses exist")
+	}
+}
+
+// The dashboard nets each person across every ledger, so opposite debts in
+// different places stay visible instead of reading as "settled up".
+func TestDashboardBalances(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	if _, body := a.get(t, "/"); !strings.Contains(body, "Get started") {
+		t.Error("an empty dashboard should offer a first step")
+	}
+	a.postOK(t, "/groups", "name=Flat")                // group 1
+	a.postOK(t, "/groups/1/members", "identity=Bob")   // user 2
+	a.postOK(t, "/friends", "identity=Bob")            // group 2, same Bob
+	a.postOK(t, "/groups/1/members", "identity=Carol") // user 3
+
+	add := func(group int64, body string) {
+		t.Helper()
+		a.postOK(t, a.openDraft(t, group)+"/submit", "description=X&date=2026-12-01&split_mode=even&"+body)
+	}
+	add(1, "payer_id_0=1&payer_amount_0=30&participant_2=on")
+	add(1, "payer_id_0=3&payer_amount_0=12&participant_1=on")
+	add(2, "payer_id_0=2&payer_amount_0=10&participant_1=on")
+
+	// Flat: Alice +18, Carol +12, Bob -30, so Bob owes Alice 18 there and
+	// Alice owes Bob 10 directly.
+	_, body := a.get(t, "/")
+	for _, want := range []string{
+		"&#43;£8.00", "owes you £8.00", "owes you £18.00", "you owe £10.00",
+		"/groups/1?settle-from=2&amp;settle-to=1#settle",
+		"/groups/2?settle-from=1&amp;settle-to=2#settle",
+		"/groups/1/expenses/new", "Recent activity",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard missing %q", want)
+		}
+	}
+
+	// The settle link opens the form with that debt filled in, and works for
+	// direct ledgers through the redirect.
+	_, body = a.get(t, "/groups/1?settle-from=2&settle-to=1")
+	if !strings.Contains(body, `id="settle" open`) || !strings.Contains(body, `value="18.00"`) {
+		t.Error("settle link did not prefill the group form")
+	}
+	_, body = a.get(t, "/friends/2?settle-from=1&settle-to=2")
+	if !strings.Contains(body, `id="settle" open`) || !strings.Contains(body, `value="10.00"`) {
+		t.Error("settle link did not prefill the friend form")
+	}
+
+	draft := a.openDraft(t, 1)
+	a.put(t, draft, "description=Half+done")
+	if _, body = a.get(t, "/"); !strings.Contains(body, "Half done") || !strings.Contains(body, draft) {
+		t.Error("dashboard should offer to resume the draft")
+	}
+}
+
+func TestSettleDateAndNote(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, "/groups/1/members", "identity=Bob")
+	a.postOK(t, "/groups/1/settle", "from=2&to=1&amount=5&date=2026-03-04&notes=Cash")
+	_, body := a.get(t, "/expenses/1")
+	if !strings.Contains(body, "4 Mar 2026") || !strings.Contains(body, "Cash") {
+		t.Error("payment lost its date or note")
+	}
+	loc, _ := a.postOK(t, "/groups/1/settle", "from=2&to=1&amount=5&date=nope").Location()
+	if loc.Query().Get("flash-kind") != "error" {
+		t.Error("a bad date should be rejected")
+	}
+}
+
+func TestInviteRenewAndRevoke(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, "/groups", "name=Other")
+
+	works := func(token string) bool {
+		code, _ := a.get(t, "/invite/"+token)
+		return code == 200
+	}
+	first := inviteToken(t, a.postOK(t, "/groups/1/members", "identity=gina@example.com"))
+
+	// An invite can't be managed through another group.
+	a.postOK(t, "/groups/2/invites/1/revoke", "")
+	if loc, _ := a.postOK(t, "/groups/2/invites/1/renew", "").Location(); loc.Query().Get("invite") != "" || !works(first) {
+		t.Fatal("invite was changed through the wrong group")
+	}
+
+	second := inviteToken(t, a.postOK(t, "/groups/1/invites/1/renew", ""))
+	if works(first) || !works(second) {
+		t.Error("renewing should replace the link")
+	}
+	if _, body := a.get(t, "/groups/1?flash=x&invite="+second); !strings.Contains(body, a.srv.URL+"/invite/"+second) {
+		t.Error("page should show the new link")
+	}
+	a.postOK(t, "/groups/1/invites/1/revoke", "")
+	if works(second) {
+		t.Error("revoked link still works")
+	}
+
+	// Friend invites: user 2 is the placeholder.
+	first = inviteToken(t, a.postOK(t, "/friends", "identity=hal@example.com"))
+	second = inviteToken(t, a.postOK(t, "/friends/2/invite", ""))
+	if works(first) || !works(second) {
+		t.Error("renewing a friend invite should replace the link")
+	}
+	a.postOK(t, "/friends/2/invite/revoke", "")
+	if works(second) {
+		t.Error("revoked friend link still works")
+	}
+}
+
+// A payer who isn't part of an even split must not reopen as a participant.
+func TestEditEvenExpenseKeepsPayerOutOfSplit(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, "/groups/1/members", "identity=Bob")
+	a.postOK(t, a.openDraft(t, 1)+"/submit", "description=Gift&date=2026-12-01&split_mode=even&payer_id_0=1&payer_amount_0=10&participant_2=on")
+	_, body := a.get(t, "/expenses/1/edit")
+	if p := editPayload(t, body).Participants; len(p) != 1 || p[0] != 2 {
+		t.Errorf("participants = %v, want [2]", p)
+	}
+}
+
+func TestActivityLinksToLiveExpenses(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+	a.postOK(t, "/groups", "name=Flat")
+	a.postOK(t, a.openDraft(t, 1)+"/submit", "description=Tea&date=2026-12-01&split_mode=even&payer_id_0=1&payer_amount_0=2&participant_1=on")
+	if _, body := a.get(t, "/activity"); !strings.Contains(body, `href="/expenses/1"`) {
+		t.Error("activity should link to the expense")
+	}
+	a.postOK(t, "/expenses/1/delete", "")
+	if _, body := a.get(t, "/activity"); strings.Contains(body, `href="/expenses/1"`) {
+		t.Error("activity should not link to a deleted expense")
 	}
 }
 

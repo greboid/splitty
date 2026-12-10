@@ -2,6 +2,7 @@
 {{define "content"}}
 <div class="auth-card card">
   <h1>Log in</h1>
+  {{template "_insecure_warning" .}}
   {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
   <form method="post" action="/login">
     <input type="hidden" name="next" value="{{.Next}}">

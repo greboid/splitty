@@ -419,6 +419,22 @@ function init(payload) {
   }
 
   function evenBody() {
+    const body = el('div');
+    const everyone = document.createElement('input');
+    everyone.type = 'checkbox'; // unnamed, so it isn't submitted
+    const syncEveryone = () => {
+      const count = state.participants.size;
+      everyone.checked = count === state.members.length;
+      everyone.indeterminate = count > 0 && !everyone.checked;
+    };
+    everyone.addEventListener('change', () => {
+      state.participants = new Set(everyone.checked ? state.members.map((m) => m.id) : []);
+      for (const cb of box.querySelectorAll('input')) cb.checked = everyone.checked;
+      updateHint();
+    });
+    const everyoneLabel = el('label', 'checkbox checkbox-all');
+    everyoneLabel.append(everyone, document.createTextNode('Everyone'));
+
     const box = el('div', 'checkbox-grid');
     for (const m of state.members) {
       const label = el('label', 'checkbox');
@@ -429,12 +445,15 @@ function init(payload) {
       cb.addEventListener('change', () => {
         if (cb.checked) state.participants.add(m.id);
         else state.participants.delete(m.id);
+        syncEveryone();
         updateHint();
       });
       label.append(cb, document.createTextNode(m.name));
       box.append(label);
     }
-    return box;
+    syncEveryone();
+    body.append(everyoneLabel, box);
+    return body;
   }
 
   function perMemberBody(mode, legendLabel, getter, setter) {

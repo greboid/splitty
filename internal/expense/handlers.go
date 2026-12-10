@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -197,14 +198,27 @@ func (h *Handlers) buildExpense(form *ExpenseForm, memberIDs []int64, groupID, c
 	for _, p := range in.Payers {
 		shareFor(p.UserID).Paid = p.Amount
 	}
-	if form.Mode == SplitEven {
-		// Keep zero-owed participants so an edit round-trip is faithful.
+	for uid := range owed {
+		shareFor(uid).Owed = owed[uid]
+	}
+	// Weights cover people whose share rounded to zero, so that editing shows
+	// the split as it was entered.
+	switch form.Mode {
+	case SplitEven:
 		for _, uid := range in.Participants {
-			shareFor(uid).Owed = owed[uid]
+			shareFor(uid).Weight = 1
 		}
-	} else {
-		for uid := range owed {
-			shareFor(uid).Owed = owed[uid]
+	case SplitPercent:
+		for uid, bp := range in.Percent {
+			if bp != 0 {
+				shareFor(uid).Weight = bp
+			}
+		}
+	case SplitShares:
+		for uid, n := range in.SharesWeight {
+			if n != 0 {
+				shareFor(uid).Weight = n
+			}
 		}
 	}
 	ids := make([]int64, 0, len(shares))
@@ -257,7 +271,14 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		form := ParseExpenseForm(r.PostForm, memberIDs)
+		simplePayment := e.IsPayment && r.PostForm.Has("from")
+		if simplePayment {
+			form = paymentForm(r.PostForm, e, members)
+		}
 		updated, errMsg := h.buildExpense(&form, memberIDs, e.GroupID, e.CreatedBy)
+		if simplePayment && r.PostForm.Get("from") == r.PostForm.Get("to") {
+			errMsg = "The payer and the recipient must be different people."
+		}
 		if errMsg == "" && e.IsPayment && !updated.IsValidPaymentShape() {
 			// A save that would recompute the payment as a split (e.g. the
 			// no-JS fallback, or switching tabs) would silently rewrite the
@@ -285,6 +306,14 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, fmt.Sprintf("/expenses/%d", e.ID), http.StatusSeeOther)
 			return
 		}
+		if simplePayment {
+			h.renderPaymentForm(w, r, http.StatusUnprocessableEntity, paymentPage{
+				GroupName: groupName, Members: members, ExpenseID: e.ID, Error: errMsg,
+				FromID: parseID(r.PostForm.Get("from")), ToID: parseID(r.PostForm.Get("to")),
+				Amount: r.PostForm.Get("amount"), Date: form.Date, Notes: form.Notes,
+			})
+			return
+		}
 		page := formPage{
 			Common: h.common(r, u), GroupID: e.GroupID, GroupName: groupName,
 			Members: members, Form: form, Editing: true, ExpenseID: e.ID,
@@ -292,6 +321,16 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 		}
 		page.Payload = buildPayload(page.Form, members, page.Symbol)
 		h.Render.Render(w, http.StatusUnprocessableEntity, "expense-form.html", page)
+		return
+	}
+
+	if e.IsPayment && e.IsValidPaymentShape() {
+		from, to := paymentParties(e)
+		h.renderPaymentForm(w, r, http.StatusOK, paymentPage{
+			GroupName: groupName, Members: members, ExpenseID: e.ID,
+			FromID: from, ToID: to,
+			Amount: formatAmount(e.Total()), Date: e.Date, Notes: e.Notes,
+		})
 		return
 	}
 
@@ -305,14 +344,73 @@ func (h *Handlers) Edit(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, http.StatusOK, "expense-form.html", page)
 }
 
-// formFromExpense reconstructs an editable form from a stored expense.
-// Even and itemized splits round-trip in their own mode (participants and
-// items are stored). Payments, exact, percent and shares expenses are
-// presented in exact mode — payer plus each participant's owed amount —
-// because the original mode inputs (percentages, share counts) are not
-// stored anywhere: exact amounts are the faithful presentation, and saving
-// an untouched form reproduces the same share rows instead of blocking on
-// inputs the form no longer holds.
+// paymentPage is the data for editing a settle-up payment.
+type paymentPage struct {
+	render.Common
+	GroupName string
+	Members   []user.User
+	ExpenseID int64
+	FromID    int64
+	ToID      int64
+	Amount    string
+	Date      string
+	Notes     string
+	Error     string
+}
+
+func (h *Handlers) renderPaymentForm(w http.ResponseWriter, r *http.Request, status int, page paymentPage) {
+	page.Common = h.common(r, h.currentUser(r))
+	h.Render.Render(w, status, "payment-form.html", page)
+}
+
+func paymentParties(e Expense) (from, to int64) {
+	for _, s := range e.Shares {
+		if s.Paid > 0 {
+			from = s.UserID
+		}
+		if s.Owed > 0 {
+			to = s.UserID
+		}
+	}
+	return from, to
+}
+
+// paymentForm maps the from/to/amount fields of the payment form onto an
+// exact split, which is how payments are stored.
+func paymentForm(values url.Values, old Expense, members []user.User) ExpenseForm {
+	from, to := parseID(values.Get("from")), parseID(values.Get("to"))
+	amount := strings.TrimSpace(values.Get("amount"))
+	f := ExpenseForm{
+		Description: old.Description,
+		Notes:       strings.TrimSpace(values.Get("notes")),
+		Category:    "payment",
+		Date:        strings.TrimSpace(values.Get("date")),
+		Mode:        SplitExact,
+		ReceiptFile: old.ReceiptFile,
+		Payers:      []FormPayer{{UserID: from, Amount: amount}},
+		Exact:       map[int64]string{to: amount},
+	}
+	if oldFrom, oldTo := paymentParties(old); from != oldFrom || to != oldTo {
+		names := map[int64]string{}
+		for _, m := range members {
+			names[m.ID] = m.Name
+		}
+		f.Description = PaymentDescription(names[from], names[to])
+	}
+	return f
+}
+
+// parseID returns 0, which is never a valid id, for anything unparseable.
+func parseID(s string) int64 {
+	id, _ := strconv.ParseInt(s, 10, 64)
+	return id
+}
+
+// formFromExpense reconstructs an editable form from a stored expense, using
+// the share weights to show the split as it was entered. Percent and shares
+// expenses saved before weights were stored are presented in exact mode: the
+// owed amounts are all that is known about them, and saving the untouched
+// form reproduces the same share rows.
 func formFromExpense(e Expense, memberIDs []int64) ExpenseForm {
 	f := ExpenseForm{
 		Description:  e.Description,
@@ -326,22 +424,38 @@ func formFromExpense(e Expense, memberIDs []int64) ExpenseForm {
 		Percent:      map[int64]string{},
 		Shares:       map[int64]string{},
 	}
+	weighted := slices.ContainsFunc(e.Shares, func(s Share) bool { return s.Weight > 0 })
 	switch {
 	case e.IsPayment:
 		f.Mode = SplitExact
 	case e.SplitMode == SplitEven || e.SplitMode == SplitItemized:
-		// Native round-trip modes.
-	default: // exact, percent, shares and any legacy value
+	case (e.SplitMode == SplitPercent || e.SplitMode == SplitShares) && weighted:
+	default:
 		f.Mode = SplitExact
 	}
 	for _, s := range e.Shares {
 		if s.Paid > 0 {
 			f.Payers = append(f.Payers, FormPayer{UserID: s.UserID, Amount: formatAmount(s.Paid)})
 		}
-		if e.SplitMode == SplitEven && !e.IsPayment {
-			f.Participants[s.UserID] = true
-		} else if s.Owed > 0 {
-			f.Exact[s.UserID] = formatAmount(s.Owed)
+		switch f.Mode {
+		case SplitEven:
+			// Without weights, a payer outside the split can't be told apart
+			// from a participant.
+			if s.Weight > 0 || !weighted {
+				f.Participants[s.UserID] = true
+			}
+		case SplitPercent:
+			if s.Weight > 0 {
+				f.Percent[s.UserID] = strings.TrimSuffix(basisPoints(s.Weight), ".00")
+			}
+		case SplitShares:
+			if s.Weight > 0 {
+				f.Shares[s.UserID] = strconv.FormatInt(s.Weight, 10)
+			}
+		default:
+			if s.Owed > 0 {
+				f.Exact[s.UserID] = formatAmount(s.Owed)
+			}
 		}
 	}
 	for _, it := range e.Items {

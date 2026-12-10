@@ -13,53 +13,30 @@
   </div>
 </div>
 
-<details class="card settle-box">
-  <summary>Settle up</summary>
-  <form method="post" action="/groups/{{.GroupID}}/settle" class="settle-form">
-    <div class="field">
-      <label for="friend-from">Who paid</label>
-      <select id="friend-from" name="from">
-        <option value="{{.Friend.ID}}"{{if .OwesYou}} selected{{end}}>{{.Friend.Name}}</option>
-        <option value="{{.MeID}}"{{if .YouOwe}} selected{{end}}>You</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="friend-to">received it</label>
-      <select id="friend-to" name="to">
-        <option value="{{.MeID}}"{{if .OwesYou}} selected{{end}}>You</option>
-        <option value="{{.Friend.ID}}"{{if .YouOwe}} selected{{end}}>{{.Friend.Name}}</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="friend-amount">Amount</label>
-      <input type="text" id="friend-amount" name="amount" inputmode="decimal" placeholder="0.00" required>
-    </div>
-    <button type="submit" class="btn btn-primary">Record payment</button>
+{{if and .Friend.IsGuest .Friend.Email}}
+<section class="card invite-row">
+  <span class="list-main">
+    {{if not .Invite}}{{.Friend.Name}} hasn't joined yet.
+    {{else if .Invite.Expired}}Your invite expired on {{dateFmt .Invite.ExpiresAt}}.
+    {{else}}Invited, but not joined yet. The link expires on {{dateFmt .Invite.ExpiresAt}}.{{end}}
+  </span>
+  <form method="post" action="/friends/{{.Friend.ID}}/invite" class="inline-form">
+    <button type="submit" class="btn btn-ghost btn-small"{{if .Invite}} title="Replaces the previous link"{{end}}>{{if .Invite}}New link{{else}}Create invite link{{end}}</button>
   </form>
-</details>
+  {{if .Invite}}
+  <form method="post" action="/friends/{{.Friend.ID}}/invite/revoke" class="inline-form js-confirm" data-confirm="Revoke the invite for {{.Friend.Email}}? Their link will stop working.">
+    <button type="submit" class="btn btn-danger btn-small">Revoke</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+
+<section class="card">{{template "_settle" .Settle}}</section>
 
 <section class="card">
   <div class="card-head"><h2>Expenses</h2></div>
   {{if .Expenses}}
-  <table class="table">
-    <thead><tr><th>Date</th><th>Description</th><th>Paid by</th><th class="num">Total</th><th class="num">Your impact</th></tr></thead>
-    <tbody>
-      {{range .Expenses}}
-      <tr{{if .Expense.IsPayment}} class="row-payment"{{end}}>
-        <td>{{dateFmt .Expense.Date}}</td>
-        <td>
-          {{if .Expense.IsPayment}}<span class="tag tag-payment">payment</span> {{end}}
-          <a href="/expenses/{{.Expense.ID}}">{{.Expense.Description}}</a>
-        </td>
-        <td>{{.PaidBy}}</td>
-        <td class="num">{{money .Expense.Total}}</td>
-        <td class="num {{if lt .YourImpact 0}}negative{{else if gt .YourImpact 0}}positive{{end}}">
-          {{if eq .YourImpact 0}}—{{else}}{{moneySigned .YourImpact}}{{end}}
-        </td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
+  {{template "_expenses" .Expenses}}
   {{else}}
   <p class="muted">No direct expenses with {{.Friend.Name}} yet.</p>
   {{end}}
@@ -68,16 +45,7 @@
 <section class="card">
   <div class="card-head"><h2>Recent activity</h2></div>
   {{if .Activity}}
-  <ul class="activity-list">
-    {{range .Activity}}
-    <li class="activity-row">
-      <div class="activity-body">
-        <span class="activity-detail">{{.Detail}}</span>
-        <span class="activity-meta">{{datetime .CreatedAt}}</span>
-      </div>
-    </li>
-    {{end}}
-  </ul>
+  {{template "_activity" .Activity}}
   {{else}}
   <p class="muted">No activity yet.</p>
   {{end}}

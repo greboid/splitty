@@ -1,0 +1,22 @@
+{{define "title"}}Edit payment{{end}}
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Edit payment</h1>
+    <p class="muted">{{.GroupName}}</p>
+  </div>
+</div>
+
+<form method="post" action="/expenses/{{.ExpenseID}}/edit" class="card">
+  {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
+  {{template "_payment_parties" .}}
+  <div class="field">
+    <label for="payment-notes">Note <small>(optional)</small></label>
+    <input type="text" id="payment-notes" name="notes" value="{{.Notes}}">
+  </div>
+  <div class="form-footer">
+    <a class="btn btn-ghost" href="/expenses/{{.ExpenseID}}">Cancel</a>
+    <button type="submit" class="btn btn-primary">Save changes</button>
+  </div>
+</form>
+{{end}}

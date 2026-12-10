@@ -15,6 +15,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -58,8 +60,11 @@ type Common struct {
 	Path        string
 	Flash       string
 	FlashKind   string // "ok" or "error"
-	Nav         Nav    // sidebar lists; empty on anonymous pages
-	Version     string // VCS revision of the running binary; empty if unknown
+	InviteLink  string // a just-created invite link to show with the flash
+	// SecureCookies lets the sign-in pages warn that plain HTTP won't work.
+	SecureCookies bool
+	Nav           Nav    // sidebar lists; empty on anonymous pages
+	Version       string // VCS revision of the running binary; empty if unknown
 }
 
 // User is the minimal view of the logged-in user needed by templates.
@@ -70,6 +75,8 @@ type User struct {
 
 // Renderer holds one compiled template set per page plus app-wide settings.
 type Renderer struct {
+	SecureCookies bool // set by main from -cookie-secure
+
 	pages       map[string]*template.Template
 	currency    string
 	symbol      string
@@ -91,7 +98,7 @@ func New(fsys fs.FS, currency, symbol string, scanEnabled bool, assetVersion, ve
 			}
 			return format(v, symbol)
 		},
-		"mul":       func(v, n int64) int64 { return v * n },
+		"abs":       func(v int64) int64 { return max(v, -v) },
 		"list":      func(items ...string) []string { return items },
 		"join":      strings.Join,
 		"hasPrefix": strings.HasPrefix,
@@ -147,6 +154,8 @@ func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
 		ScanEnabled: r.scanEnabled,
 		Path:        req.URL.Path,
 		Version:     r.version,
+
+		SecureCookies: r.SecureCookies,
 	}
 	if currentUser != nil {
 		c.CurrentUser = *currentUser
@@ -160,7 +169,34 @@ func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
 	if c.FlashKind != "error" {
 		c.FlashKind = "ok"
 	}
+	if token := req.URL.Query().Get("invite"); inviteTokenRe.MatchString(token) {
+		c.InviteLink = baseURL(req) + "/invite/" + token
+	}
 	return c
+}
+
+var inviteTokenRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// RedirectInvite redirects to a page that shows a new invite link. Only the
+// token's hash is stored, so this is the one time the link can be shown.
+func RedirectInvite(w http.ResponseWriter, r *http.Request, path, email, token string) {
+	q := url.Values{
+		"flash":  {"Invite link for " + email + ". Send it to them yourself: it won't be shown again."},
+		"invite": {token},
+	}
+	http.Redirect(w, r, path+"?"+q.Encode(), http.StatusSeeOther)
+}
+
+// baseURL reconstructs the scheme+host the browser used.
+func baseURL(r *http.Request) string {
+	scheme := "https"
+	if r.TLS == nil {
+		scheme = "http"
+	}
+	if fwd := r.Header.Get("X-Forwarded-Proto"); fwd != "" {
+		scheme = fwd
+	}
+	return scheme + "://" + r.Host
 }
 
 func format(v int64, symbol string) string {

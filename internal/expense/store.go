@@ -86,15 +86,16 @@ func insertShares(tx *sql.Tx, e *Expense) error {
 		}
 		m.Paid += sh.Paid
 		m.Owed += sh.Owed
+		m.Weight += sh.Weight
 	}
 	for _, uid := range order {
 		sh := merged[uid]
 		// ON CONFLICT (unlike INSERT OR REPLACE) runs on both SQLite and
 		// Postgres; the composite primary key guards the upsert.
 		if _, err := tx.Exec(
-			`INSERT INTO expense_shares (expense_id, user_id, paid, owed) VALUES (?, ?, ?, ?)
-			ON CONFLICT (expense_id, user_id) DO UPDATE SET paid = EXCLUDED.paid, owed = EXCLUDED.owed`,
-			e.ID, sh.UserID, sh.Paid, sh.Owed); err != nil {
+			`INSERT INTO expense_shares (expense_id, user_id, paid, owed, weight) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (expense_id, user_id) DO UPDATE SET paid = EXCLUDED.paid, owed = EXCLUDED.owed, weight = EXCLUDED.weight`,
+			e.ID, sh.UserID, sh.Paid, sh.Owed, sh.Weight); err != nil {
 			return err
 		}
 	}
@@ -282,14 +283,14 @@ func (s *Store) BalanceRows(groupID int64) ([]BalanceRow, error) {
 
 func (s *Store) loadShares(e *Expense) error {
 	rows, err := s.DB.Query(
-		`SELECT user_id, paid, owed FROM expense_shares WHERE expense_id = ? ORDER BY paid DESC, user_id`, e.ID)
+		`SELECT user_id, paid, owed, weight FROM expense_shares WHERE expense_id = ? ORDER BY paid DESC, user_id`, e.ID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var sh Share
-		if err := rows.Scan(&sh.UserID, &sh.Paid, &sh.Owed); err != nil {
+		if err := rows.Scan(&sh.UserID, &sh.Paid, &sh.Owed, &sh.Weight); err != nil {
 			return err
 		}
 		e.Shares = append(e.Shares, sh)
@@ -335,7 +336,7 @@ func (s *Store) loadItems(e *Expense) error {
 
 func (s *Store) attachShares(expenses []Expense) error {
 	rows, err := s.DB.Query(`
-		SELECT es.expense_id, es.user_id, es.paid, es.owed
+		SELECT es.expense_id, es.user_id, es.paid, es.owed, es.weight
 		FROM expense_shares es JOIN expenses e ON e.id = es.expense_id
 		WHERE e.group_id = ? AND e.deleted_at IS NULL`, expenses[0].GroupID)
 	if err != nil {
@@ -347,12 +348,12 @@ func (s *Store) attachShares(expenses []Expense) error {
 		byID[expenses[i].ID] = &expenses[i]
 	}
 	for rows.Next() {
-		var eid, uid, paid, owed int64
-		if err := rows.Scan(&eid, &uid, &paid, &owed); err != nil {
+		var eid, uid, paid, owed, weight int64
+		if err := rows.Scan(&eid, &uid, &paid, &owed, &weight); err != nil {
 			return err
 		}
 		if e := byID[eid]; e != nil {
-			e.Shares = append(e.Shares, Share{UserID: uid, Paid: paid, Owed: owed})
+			e.Shares = append(e.Shares, Share{UserID: uid, Paid: paid, Owed: owed, Weight: weight})
 		}
 	}
 	return rows.Err()

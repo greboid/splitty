@@ -75,6 +75,56 @@ func (s *InviteStore) Accept(id, acceptedBy int64) error {
 	return err
 }
 
+// Renew gives a group's pending invite a new token and expiry; the old link
+// stops working.
+func (s *InviteStore) Renew(id, groupID int64) (email, token string, err error) {
+	token, hash, err := NewToken()
+	if err != nil {
+		return "", "", err
+	}
+	err = s.DB.QueryRow(`
+		UPDATE invites SET token_hash = ?, expires_at = ?
+		WHERE id = ? AND group_id = ? AND accepted_by IS NULL RETURNING email`,
+		hash, time.Now().Add(s.Lifetime), id, groupID).Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return email, token, err
+}
+
+// Revoke deletes a group's pending invite.
+func (s *InviteStore) Revoke(id, groupID int64) error {
+	_, err := s.DB.Exec(`DELETE FROM invites WHERE id = ? AND group_id = ? AND accepted_by IS NULL`, id, groupID)
+	return err
+}
+
+// RevokeEmail deletes the pending invites for an email to a group or, with a
+// groupID of 0, the friend invites createdBy made for it.
+func (s *InviteStore) RevokeEmail(email string, groupID, createdBy int64) error {
+	var err error
+	if groupID != 0 {
+		_, err = s.DB.Exec(`DELETE FROM invites WHERE email = ? AND group_id = ? AND accepted_by IS NULL`, email, groupID)
+	} else {
+		_, err = s.DB.Exec(`DELETE FROM invites WHERE email = ? AND group_id IS NULL AND created_by = ? AND accepted_by IS NULL`,
+			email, createdBy)
+	}
+	return err
+}
+
+// PendingForFriend finds the unaccepted friend invite createdBy made for an
+// email.
+func (s *InviteStore) PendingForFriend(email string, createdBy int64) (Invite, bool, error) {
+	i := Invite{Email: email, CreatedBy: createdBy}
+	err := s.DB.QueryRow(`
+		SELECT id, expires_at FROM invites
+		WHERE email = ? AND group_id IS NULL AND created_by = ? AND accepted_by IS NULL
+		ORDER BY id DESC LIMIT 1`, email, createdBy).Scan(&i.ID, &i.ExpiresAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Invite{}, false, nil
+	}
+	return i, err == nil, err
+}
+
 // PendingForGroup lists unaccepted invites for the group page.
 func (s *InviteStore) PendingForGroup(groupID int64) ([]Invite, error) {
 	rows, err := s.DB.Query(`

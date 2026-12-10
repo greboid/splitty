@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -73,6 +74,32 @@ func (s *Store) FindDraft(userID, groupID int64) (Draft, bool, error) {
 		return Draft{}, false, err
 	}
 	return d, true, nil
+}
+
+// DraftsForUser lists the user's drafts worth resuming, newest first, in
+// groups they still belong to.
+func (s *Store) DraftsForUser(userID int64) ([]Draft, error) {
+	rows, err := s.DB.Query(`
+		SELECT d.id, d.user_id, d.group_id, d.form_body, d.receipt_file, d.created_at, d.updated_at
+		FROM expense_drafts d
+		JOIN memberships m ON m.group_id = d.group_id AND m.user_id = d.user_id
+		WHERE d.user_id = ?
+		ORDER BY d.updated_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Draft
+	for rows.Next() {
+		var d Draft
+		if err := rows.Scan(&d.ID, &d.UserID, &d.GroupID, &d.FormBody, &d.ReceiptFile, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if d.HasContent() {
+			out = append(out, d)
+		}
+	}
+	return out, rows.Err()
 }
 
 // DraftByID loads one draft; ErrNotFound when the id is unknown.
@@ -149,6 +176,15 @@ func (s *Store) DraftOwnerByReceiptFile(file string) (int64, bool, error) {
 // for resuming or discarding.
 func (d Draft) HasContent() bool {
 	return strings.TrimSpace(d.FormBody) != "" || d.ReceiptFile != ""
+}
+
+// Description is the expense description typed so far, if any.
+func (d Draft) Description() string {
+	values, err := url.ParseQuery(d.FormBody)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(values.Get("description"))
 }
 
 // newDraftID mints an unguessable draft id, same shape as receipt file

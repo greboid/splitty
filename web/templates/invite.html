@@ -24,6 +24,7 @@
     {{else}}
       <p><strong>{{.Invite.InviterName}}</strong> invited you to Splitty.</p>
     {{end}}
+    {{template "_insecure_warning" .}}
     {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
     <form method="post">
       <div class="field">

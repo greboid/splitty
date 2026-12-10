@@ -47,6 +47,59 @@ for (const form of forms) {
   });
 }
 
+// Settle-up: choosing a different pair fills in what that pair owes, unless
+// the amount was typed by hand.
+const settleForm = document.querySelector('.settle-form[data-debts]');
+if (settleForm) {
+  const debts = JSON.parse(settleForm.dataset.debts);
+  const { from, to, amount } = settleForm.elements;
+  let typed = false;
+  amount.addEventListener('input', () => { typed = amount.value !== ''; });
+  const refill = () => {
+    if (typed) return;
+    const debt = debts.find((d) => String(d.from) === from.value && String(d.to) === to.value);
+    amount.value = debt ? debt.amount : '';
+  };
+  from.addEventListener('change', refill);
+  to.addEventListener('change', refill);
+}
+
+// A new invite link: the buttons only appear where they can work.
+const inviteLink = document.getElementById('invite-link');
+if (inviteLink) {
+  const copy = document.getElementById('invite-copy');
+  copy.hidden = false;
+  copy.addEventListener('click', async () => {
+    inviteLink.select();
+    try {
+      // navigator.clipboard is missing on plain HTTP.
+      if (navigator.clipboard) await navigator.clipboard.writeText(inviteLink.value);
+      else if (!document.execCommand('copy')) throw new Error('copy refused');
+      copy.textContent = 'Copied';
+    } catch {
+      copy.textContent = 'Copy failed';
+    }
+  });
+  const share = document.getElementById('invite-share');
+  if (navigator.share) {
+    share.hidden = false;
+    share.addEventListener('click', () => {
+      navigator.share({ title: 'Splitty invite', url: inviteLink.value }).catch(() => {});
+    });
+  }
+}
+
+// Secure cookies are dropped over plain HTTP, except on localhost.
+const insecureWarning = document.getElementById('insecure-warning');
+if (insecureWarning && !window.isSecureContext) insecureWarning.hidden = false;
+
+// Drop-down menus close when clicking elsewhere.
+document.addEventListener('click', (event) => {
+  for (const menu of document.querySelectorAll('details.menu[open]')) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});
+
 function confirmDialog(message) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');

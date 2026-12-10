@@ -12,7 +12,7 @@
 
   <div class="sidenav-section">
     <div class="sidenav-head">
-      <span class="sidenav-title">Groups</span>
+      <a class="sidenav-title" href="/groups"{{if eq .Path "/groups"}} aria-current="page"{{end}}>Groups</a>
       <details class="nav-add">
         <summary class="nav-add-btn" title="Add a group">+</summary>
         <form method="post" action="/groups" class="nav-add-form">
@@ -34,7 +34,7 @@
 
   <div class="sidenav-section">
     <div class="sidenav-head">
-      <span class="sidenav-title">Friends</span>
+      <a class="sidenav-title" href="/friends"{{if eq .Path "/friends"}} aria-current="page"{{end}}>Friends</a>
       <details class="nav-add">
         <summary class="nav-add-btn" title="Add a friend">+</summary>
         <form method="post" action="/friends" class="nav-add-form">
@@ -69,8 +69,21 @@
 {{define "_flash"}}
 {{if .Flash}}
 <div class="flash flash-{{.FlashKind}}" role="status">
-  <span class="flash-text">{{.Flash}}</span>
+  <div class="flash-text">
+    {{.Flash}}
+    {{if .InviteLink}}
+    <div class="invite-link">
+      <input type="text" id="invite-link" value="{{.InviteLink}}" readonly aria-label="Invite link">
+      <button type="button" class="btn btn-primary btn-small" id="invite-copy" hidden>Copy</button>
+      <button type="button" class="btn btn-ghost btn-small" id="invite-share" hidden>Share</button>
+    </div>
+    {{end}}
+  </div>
   <a class="flash-close" href="{{.Path}}" aria-label="Dismiss">×</a>
 </div>
 {{end}}
+{{end}}
+
+{{define "_insecure_warning"}}
+{{if .SecureCookies}}<p class="form-error" id="insecure-warning" hidden>This page was loaded over plain HTTP, so your browser won't keep you logged in. Use HTTPS, or start Splitty with <code>-cookie-secure=false</code>.</p>{{end}}
 {{end}}

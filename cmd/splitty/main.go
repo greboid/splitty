@@ -85,6 +85,8 @@ func run(cfg *config.Config) error {
 		return err
 	}
 
+	r.SecureCookies = cfg.CookieSecure
+
 	users := user.NewStore(db)
 	groups := group.NewStore(db)
 	expenses := expense.NewStore(db)
