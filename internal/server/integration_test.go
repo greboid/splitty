@@ -963,12 +963,27 @@ func TestPWAEndpoints(t *testing.T) {
 		Icons []struct {
 			Src string `json:"src"`
 		} `json:"icons"`
+		Shortcuts []struct {
+			URL string `json:"url"`
+		} `json:"shortcuts"`
+		ShareTarget struct {
+			Action string `json:"action"`
+			Method string `json:"method"`
+		} `json:"share_target"`
 	}
 	if err := json.Unmarshal([]byte(body), &manifest); err != nil {
 		t.Fatalf("manifest is not valid JSON: %v", err)
 	}
 	if manifest.Name != "Splitty" || manifest.Scope != "/" || len(manifest.Icons) == 0 {
 		t.Errorf("manifest incomplete: %+v", manifest)
+	}
+	if len(manifest.Shortcuts) == 0 || manifest.ShareTarget.Action != "/share" || manifest.ShareTarget.Method != "POST" {
+		t.Errorf("manifest missing shortcuts or share target: %+v", manifest)
+	}
+	for _, sc := range manifest.Shortcuts {
+		if code, _ := a.get(t, sc.URL); code != 200 && code != http.StatusSeeOther {
+			t.Errorf("shortcut %s: %d", sc.URL, code)
+		}
 	}
 
 	// Manifest icons and the offline fallback page resolve.
@@ -987,6 +1002,43 @@ func TestPWAEndpoints(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("layout missing %q", want)
 		}
+	}
+}
+
+func TestAddExpensePicker(t *testing.T) {
+	a := newApp(t)
+	a.setupUser(t, "Alice", "alice@example.com", "password123")
+
+	// A share that reaches the server (no service worker yet) goes to the picker.
+	if resp := a.post(t, "/share", ""); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/add?shared=1" {
+		t.Fatalf("POST /share: %d to %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	if code, body := a.get(t, "/add"); code != 200 || !strings.Contains(body, `href="/groups"`) {
+		t.Fatalf("empty picker: %d", code)
+	}
+
+	// With one ledger the shortcut skips the picker.
+	a.postOK(t, "/groups", "name=Flat")
+	if resp := a.get2(t, "/add"); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/groups/1/expenses/new" {
+		t.Fatalf("single target: %d to %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	// Scanning is off in tests, so a shared receipt stops to say so.
+	if code, body := a.get(t, "/add?shared=1"); code != 200 || !strings.Contains(body, "scanning isn't set up") {
+		t.Fatalf("shared without scanning: %d", code)
+	}
+
+	a.postOK(t, "/groups", "name=Trip")
+	a.postOK(t, "/groups/2/archive", "")
+	a.postOK(t, "/groups", "name=Work")
+	_, body := a.get(t, "/add")
+	for _, want := range []string{`href="/groups/1/expenses/new"`, `href="/groups/3/expenses/new"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("picker missing %s", want)
+		}
+	}
+	if strings.Contains(body, `href="/groups/2/expenses/new"`) {
+		t.Error("picker lists an archived group")
 	}
 }
 

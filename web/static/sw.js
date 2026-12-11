@@ -6,6 +6,10 @@
 //   3. Serves /static/ assets stale-while-revalidate (they are content-hashed
 //      via ?v=, so cached copies never go stale within a build).
 //
+// It also receives receipt images shared from other apps (the manifest's
+// share_target): the image is parked in SHARE_CACHE and picked up by
+// scan.js once the user has chosen where the expense goes.
+//
 // Authenticated pages and APIs are never cached: every response that is not
 // a navigation or a /static/ asset passes through untouched.
 //
@@ -18,6 +22,9 @@ const CACHE = `splitty-${VERSION}`;
 const OFFLINE_PAGE = `/static/offline.html?v=${VERSION}`;
 const OFFLINE_CSS = `/static/css/offline.css?v=${VERSION}`;
 const PRECACHE = [OFFLINE_PAGE, OFFLINE_CSS];
+// Must match scan.js. Not versioned, so a share survives a worker update.
+const SHARE_CACHE = 'splitty-share';
+const SHARED_RECEIPT = '/shared-receipt';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -34,7 +41,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(
-      names.filter((name) => name !== CACHE).map((name) => caches.delete(name)),
+      names.filter((name) => name !== CACHE && name !== SHARE_CACHE).map((name) => caches.delete(name)),
     );
     await self.clients.claim();
   })());
@@ -42,9 +49,13 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (req.method === 'POST' && url.pathname === '/share') {
+    event.respondWith(receiveShare(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
 
   if (req.mode === 'navigate') {
     event.respondWith(networkFirst(req));
@@ -83,4 +94,23 @@ async function staleWhileRevalidate(req) {
   return cached || (await refresh) ||
     // offline.html links its stylesheet without the ?v= it is cached under.
     (await cache.match(req, { ignoreSearch: true })) || Response.error();
+}
+
+async function receiveShare(req) {
+  try {
+    const file = (await req.formData()).get('receipt');
+    if (file instanceof File) {
+      const cache = await caches.open(SHARE_CACHE);
+      await cache.put(SHARED_RECEIPT, new Response(file, {
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Filename': encodeURIComponent(file.name || 'receipt'),
+          'X-Shared-At': String(Date.now()),
+        },
+      }));
+    }
+  } catch (err) {
+    console.error('receiving shared receipt failed', err);
+  }
+  return Response.redirect('/add?shared=1', 303);
 }

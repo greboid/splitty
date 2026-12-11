@@ -1,0 +1,22 @@
+{{define "title"}}Add expense{{end}}
+{{define "content"}}
+<div class="page-head">
+  <h1>{{if .Shared}}Add a shared receipt{{else}}Add expense{{end}}</h1>
+</div>
+
+<section class="section page-narrow">
+  {{if and .Shared (not .ScanEnabled)}}
+  <p class="form-error">Receipt scanning isn't set up on this server, so the shared image can't be used. You can still add the expense by hand.</p>
+  {{end}}
+  {{if .AddTo}}
+  <p class="muted">{{if .Shared}}Which group or friend is the receipt for?{{else}}Which group or friend is it for?{{end}}</p>
+  <ul class="list">
+    {{range .AddTo}}
+    <li class="list-row"><a class="list-main" href="{{.URL}}">{{.Name}}</a></li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="muted">Create a <a href="/groups">group</a> or add a <a href="/friends">friend</a> first.</p>
+  {{end}}
+</section>
+{{end}}

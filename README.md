@@ -15,7 +15,9 @@ settle up.
 - **Guest members** for people without accounts, who can be linked to a real
   account later.
 - **Installable PWA** — add it to your home screen on Android or iOS and it
-  runs full-screen like a native app.
+  runs full-screen like a native app. Long-press the icon for "Add expense"
+  and "Activity" shortcuts; on Android, receipt photos can be shared straight
+  into Splitty for scanning.
 - **CSV export** per group in a Splitwise-like shape.
 
 ## Quick start

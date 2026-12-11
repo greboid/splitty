@@ -79,6 +79,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
 		s.staticFile(w, "manifest.webmanifest", "application/manifest+json")
 	})
+	// The share target is handled by the service worker; this only catches
+	// a share that arrives before the worker is running.
+	mux.HandleFunc("POST /share", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/add?shared=1", http.StatusSeeOther)
+	})
 
 	// Authenticated app.
 	authed := auth.RequireUser
@@ -121,6 +126,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /friends/{id}/invite", authed(http.HandlerFunc(s.friendInvite)))
 	mux.Handle("POST /friends/{id}/invite/revoke", authed(http.HandlerFunc(s.friendInviteRevoke)))
 	mux.Handle("GET /activity", authed(s.ActivityH))
+	mux.Handle("GET /add", authed(http.HandlerFunc(s.addExpense)))
 	mux.Handle("POST /receipts", authed(http.HandlerFunc(s.ReceiptH.Upload)))
 	mux.Handle("POST /receipts/{file}/analyze", authed(http.HandlerFunc(s.ReceiptH.Analyze)))
 	mux.Handle("GET /receipts/{file}", authed(http.HandlerFunc(s.ReceiptH.Serve)))

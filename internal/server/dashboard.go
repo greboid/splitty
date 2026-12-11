@@ -120,10 +120,6 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 		if err := addLedger(g.ID, g.Name, names); err != nil {
 			return nil, err
 		}
-		if g.Archived {
-			continue // its balances still count above
-		}
-		page.AddTo = append(page.AddTo, addTarget{Name: g.Name, URL: newExpenseURL(g.ID)})
 	}
 
 	friends, err := s.Groups.Friends(u.ID)
@@ -139,7 +135,9 @@ func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
 		if err := addLedger(g.ID, "Between you", map[int64]string{f.ID: f.Name}); err != nil {
 			return nil, err
 		}
-		page.AddTo = append(page.AddTo, addTarget{Name: f.Name, URL: newExpenseURL(g.ID)})
+	}
+	if page.AddTo, err = s.addTargets(u); err != nil {
+		return nil, err
 	}
 
 	for _, p := range people {

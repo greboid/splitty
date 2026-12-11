@@ -28,6 +28,8 @@ if (section) {
     });
   }
 
+  if (draftID) takeSharedReceipt().then((file) => file && scan(file));
+
   async function scan(file) {
     // Phase 1: upload. The server cleans the image up (EXIF rotation, trim,
     // deskew) and stores it.
@@ -99,5 +101,28 @@ if (section) {
     const n = Number(value);
     if (!Number.isFinite(n)) return '';
     return (Math.round(n * 100) / 100).toFixed(2);
+  }
+}
+
+// A receipt image shared from another app, parked by the service worker
+// (sw.js). It is used once, and only if it was shared recently, so an
+// abandoned share doesn't turn up in a later expense.
+const SHARE_CACHE = 'splitty-share';
+const SHARED_RECEIPT = '/shared-receipt';
+const SHARE_MAX_AGE = 15 * 60 * 1000;
+
+async function takeSharedReceipt() {
+  if (!('caches' in window)) return null;
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const res = await cache.match(SHARED_RECEIPT);
+    if (!res) return null;
+    await cache.delete(SHARED_RECEIPT);
+    if (Date.now() - Number(res.headers.get('X-Shared-At')) > SHARE_MAX_AGE) return null;
+    const name = decodeURIComponent(res.headers.get('X-Filename') || 'receipt');
+    const blob = await res.blob();
+    return new File([blob], name, { type: blob.type });
+  } catch {
+    return null;
   }
 }
