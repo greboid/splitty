@@ -15,7 +15,7 @@ RUN git clone --depth=1 -b $SECRET_ENV_TAG https://git.mouse-lake.ts.net/greboid
 WORKDIR /src
 RUN RUSTFLAGS='-C target-feature=+crt-static' cargo build --release --locked
 
-FROM ghcr.io/greboid/dockerbase/nonroot:1.20261105.0
+FROM ghcr.io/greboid/dockerbase/nonroot:1.20261204.0
 
 ENV DATABASE=/data/splitty.db
 VOLUME /data
