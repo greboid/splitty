@@ -479,6 +479,13 @@ a.list-row:hover .list-main { text-decoration: underline; }
 .menu-title { display: block; padding: 0.35rem 0.6rem; color: var(--muted); font-size: 0.875rem; }
 .menu-items a { display: block; padding: 0.6rem; border-radius: 4px; color: var(--text); overflow-wrap: anywhere; }
 .menu-items a:hover { background: var(--primary-soft); text-decoration: none; }
+.menu-action {
+  display: block; width: 100%; padding: 0.6rem; border: 0; border-radius: 4px;
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.menu-action:hover { background: var(--primary-soft); }
+.menu-danger { color: var(--negative); }
+.menu-danger:hover { background: var(--danger-bg); }
 
 /* Forms */
 .field { margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.35rem; }

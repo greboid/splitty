@@ -9,12 +9,12 @@ type Store struct{ DB *sql.DB }
 
 func NewStore(db *sql.DB) *Store { return &Store{DB: db} }
 
-const userColumns = `id, email, name, password_hash, is_guest, invited_by, created_at`
+const userColumns = `id, email, name, password_hash, is_guest, invited_by, created_at, is_admin, disabled_at`
 
 func scanUser(s rowScanner) (User, error) {
 	var u User
 	var email, hash sql.NullString
-	err := s.Scan(&u.ID, &email, &u.Name, &hash, &u.IsGuest, &u.InvitedBy, &u.CreatedAt)
+	err := s.Scan(&u.ID, &email, &u.Name, &hash, &u.IsGuest, &u.InvitedBy, &u.CreatedAt, &u.IsAdmin, &u.DisabledAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -67,8 +67,8 @@ func (s *Store) Create(u *User) error {
 	// RETURNING works on both SQLite and Postgres (neither supports
 	// LastInsertId on Postgres).
 	return s.DB.QueryRow(
-		`INSERT INTO users (email, name, password_hash, is_guest, invited_by) VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		nullString(u.Email), u.Name, nullString(u.PasswordHash), u.IsGuest, u.InvitedBy,
+		`INSERT INTO users (email, name, password_hash, is_guest, invited_by, is_admin) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+		nullString(u.Email), u.Name, nullString(u.PasswordHash), u.IsGuest, u.InvitedBy, u.IsAdmin,
 	).Scan(&u.ID)
 }
 

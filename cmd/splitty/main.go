@@ -179,6 +179,7 @@ func run(cfg *config.Config) error {
 		ActivityH: activityHandlers,
 		Render:    r,
 		ReceiptH:  receiptHandlers,
+		Driver:    driver,
 	}
 
 	httpServer := &http.Server{

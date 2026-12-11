@@ -9,6 +9,7 @@
   {{template "_brand" .}}
   <nav class="sidenav" aria-label="Main">
     <a class="sidenav-item" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Overview</a>
+    {{if .Nav.IsAdmin}}<a class="sidenav-item" href="/admin"{{if eq .Path "/admin"}} aria-current="page"{{end}}>Admin</a>{{end}}
   </nav>
 
   <div class="sidenav-section">
@@ -92,7 +93,7 @@
     {{.Flash}}
     {{if .InviteLink}}
     <div class="invite-link">
-      <input type="text" id="invite-link" value="{{.InviteLink}}" readonly aria-label="Invite link">
+      <input type="text" id="invite-link" value="{{.InviteLink}}" readonly aria-label="Link">
       <button type="button" class="btn btn-primary btn-small" id="invite-copy" hidden>Copy</button>
       <button type="button" class="btn btn-ghost btn-small" id="invite-share" hidden>Share</button>
     </div>

@@ -26,8 +26,8 @@ func TestMigrate(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&migrations); err != nil {
 		t.Fatalf("check goose_db_version: %v", err)
 	}
-	if migrations != 5 {
-		t.Errorf("got %d recorded migrations, want 5", migrations)
+	if migrations != 6 {
+		t.Errorf("got %d recorded migrations, want 6", migrations)
 	}
 }
 
@@ -46,7 +46,7 @@ func TestMigratePostgres(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM goose_db_version WHERE version_id > 0`).Scan(&migrations); err != nil {
 		t.Fatalf("check goose_db_version: %v", err)
 	}
-	if migrations != 5 {
-		t.Errorf("got %d recorded migrations, want 5", migrations)
+	if migrations != 6 {
+		t.Errorf("got %d recorded migrations, want 6", migrations)
 	}
 }

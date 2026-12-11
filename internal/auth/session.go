@@ -36,16 +36,17 @@ func (s *SessionStore) Create(userID int64) (token string, err error) {
 }
 
 // User returns the account for the presented session token, or ErrNotFound
-// when the session is unknown or expired (expired rows are pruned lazily).
+// when the session is unknown or expired (expired rows are pruned lazily) or
+// the account is disabled.
 func (s *SessionStore) User(token string) (user.User, error) {
 	var u user.User
 	var email, hash sql.NullString
 	var expires time.Time
 	err := s.DB.QueryRow(`
-		SELECT u.id, u.email, u.name, u.password_hash, u.is_guest, u.invited_by, u.created_at, s.expires_at
+		SELECT u.id, u.email, u.name, u.password_hash, u.is_guest, u.invited_by, u.created_at, u.is_admin, s.expires_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ?`, HashToken(token),
-	).Scan(&u.ID, &email, &u.Name, &hash, &u.IsGuest, &u.InvitedBy, &u.CreatedAt, &expires)
+		WHERE s.token_hash = ? AND u.disabled_at IS NULL`, HashToken(token),
+	).Scan(&u.ID, &email, &u.Name, &hash, &u.IsGuest, &u.InvitedBy, &u.CreatedAt, &u.IsAdmin, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, user.ErrNotFound
 	}
@@ -108,6 +109,18 @@ func RequireUser(next http.Handler) http.Handler {
 				dest += "?" + r.URL.RawQuery
 			}
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(dest), http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireAdmin answers 404 to anyone but a signed-in admin, so the admin
+// pages don't reveal that they exist. Use inside RequireUser.
+func RequireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u := UserFrom(r); u == nil || !u.IsAdmin {
+			http.NotFound(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)

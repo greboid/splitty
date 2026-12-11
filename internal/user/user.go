@@ -22,4 +22,6 @@ type User struct {
 	IsGuest      bool
 	InvitedBy    sql.NullInt64
 	CreatedAt    time.Time
+	IsAdmin      bool
+	DisabledAt   sql.NullTime // set while an admin has blocked the account
 }

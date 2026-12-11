@@ -101,7 +101,7 @@ func (h *Handlers) setupPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "hashing error", http.StatusInternalServerError)
 		return
 	}
-	u := user.User{Name: name, Email: email, PasswordHash: hash}
+	u := user.User{Name: name, Email: email, PasswordHash: hash, IsAdmin: true}
 	if err := h.Users.Create(&u); err != nil {
 		slog.Error("create first user", "error", err)
 		h.Render.Render(w, http.StatusUnprocessableEntity, "setup.html", setupData{
@@ -172,6 +172,10 @@ func (h *Handlers) loginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logins.release(client)
+	if u.DisabledAt.Valid {
+		renderError(http.StatusForbidden, "This account has been disabled. Ask whoever runs this Splitty to turn it back on.")
+		return
+	}
 	if err := h.Sessions.Login(w, u.ID); err != nil {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return

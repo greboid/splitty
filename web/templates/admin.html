@@ -1,0 +1,57 @@
+{{define "title"}}Admin{{end}}
+{{define "content"}}
+<div class="page-head">
+  <h1>Admin</h1>
+</div>
+
+<section class="section page-narrow">
+  <h2>Instance</h2>
+  <dl class="facts">
+    <div><dt>Accounts</dt><dd>{{.Stats.Accounts}}{{if .Stats.Disabled}} ({{.Stats.Disabled}} disabled){{end}}</dd></div>
+    <div><dt>Guests</dt><dd>{{.Stats.Guests}}</dd></div>
+    <div><dt>Groups</dt><dd>{{.Stats.Groups}}</dd></div>
+    <div><dt>Friend ledgers</dt><dd>{{.Stats.Ledgers}}</dd></div>
+    <div><dt>Expenses</dt><dd>{{.Stats.Expenses}}</dd></div>
+    <div><dt>Database</dt><dd>{{if eq .Driver "postgres"}}PostgreSQL{{else if .Driver}}SQLite{{else}}Unknown{{end}}</dd></div>
+    <div><dt>Receipt scanning</dt><dd>{{if .ScanEnabled}}On{{else}}Off{{end}}</dd></div>
+    <div><dt>Currency</dt><dd>{{.Currency}}</dd></div>
+    {{if .Version}}<div><dt>Version</dt><dd>{{.Version}}</dd></div>{{end}}
+  </dl>
+</section>
+
+<section class="section page-narrow">
+  <h2>Accounts</h2>
+  <ul class="list">
+    {{range .Accounts}}
+    <li class="list-row">
+      <div class="list-col">
+        <span class="list-main">{{.Name}}{{if eq .ID $.SelfID}} <span class="tag">you</span>{{end}}{{if .IsAdmin}} <span class="tag">admin</span>{{end}}{{if .DisabledAt.Valid}} <span class="tag">disabled</span>{{end}}</span>
+        <span class="list-sub">{{.Email}} · joined {{dateFmt .CreatedAt}} · {{.Groups}} group{{if ne .Groups 1}}s{{end}}</span>
+      </div>
+      <details class="menu">
+        <summary class="btn btn-ghost btn-small" aria-label="Actions for {{.Name}}">Manage</summary>
+        <div class="menu-items">
+          {{if not .DisabledAt.Valid}}
+          <form method="post" action="/admin/users/{{.ID}}/reset"><button type="submit" class="menu-action">Create password reset link</button></form>
+          {{end}}
+          {{if ne .ID $.SelfID}}
+          {{if .IsAdmin}}
+          <form method="post" action="/admin/users/{{.ID}}/demote" class="js-confirm" data-confirm="Remove admin access from {{.Name}}?" data-confirm-label="Remove admin"><button type="submit" class="menu-action">Remove admin</button></form>
+          {{else}}
+          <form method="post" action="/admin/users/{{.ID}}/promote" class="js-confirm" data-confirm="Make {{.Name}} an admin? They will be able to manage every account." data-confirm-label="Make admin"><button type="submit" class="menu-action">Make admin</button></form>
+          {{end}}
+          {{if .DisabledAt.Valid}}
+          <form method="post" action="/admin/users/{{.ID}}/enable"><button type="submit" class="menu-action">Turn on</button></form>
+          {{else}}
+          <form method="post" action="/admin/users/{{.ID}}/disable" class="js-confirm" data-confirm="Disable {{.Name}}? They will be logged out and unable to log in until you turn the account back on." data-confirm-label="Disable"><button type="submit" class="menu-action menu-danger">Disable</button></form>
+          {{end}}
+          <form method="post" action="/admin/users/{{.ID}}/remove" class="js-confirm" data-confirm="Remove {{.Name}}'s account? They lose their login for good. Their name stays on existing expenses as a guest, so balances are unchanged." data-confirm-label="Remove account"><button type="submit" class="menu-action menu-danger">Remove account</button></form>
+          {{end}}
+        </div>
+      </details>
+    </li>
+    {{end}}
+  </ul>
+  <p class="hint">New people join through invites from a group or the friends page.</p>
+</section>
+{{end}}

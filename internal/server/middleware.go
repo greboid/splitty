@@ -110,7 +110,7 @@ func (s *Server) needsSetup(next http.Handler) http.Handler {
 func (s *Server) withNav(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u := auth.UserFrom(r); u != nil && !strings.HasPrefix(r.URL.Path, "/static/") {
-			var nav render.Nav
+			nav := render.Nav{IsAdmin: u.IsAdmin}
 			groups, err := s.Groups.ForUser(u.ID)
 			if err != nil {
 				slog.Error("nav groups", "error", err)

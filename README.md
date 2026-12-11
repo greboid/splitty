@@ -58,11 +58,22 @@ environment variable.
 | `--log.level` | `LOG_LEVEL` | `` | Lowest log level that should be output |
 | `--log.format` | `LOG_FORMAT` | `text` | Log format to output |
 
+### Admin
+
+The account created at first-run setup is an admin (on an upgraded instance,
+the oldest account is). Admins get an Admin page in the sidebar that shows
+instance details and lists every account, where they can create password
+reset links, make other people admins, disable accounts, and remove them.
+Removing an account takes away its login but keeps the person's name on
+existing expenses as a guest, so balances don't change. Admins can't change
+their own access, so there is always at least one.
+
 ### Resetting a password
 
 People change their own password from the account page (their name in the
-sidebar). If someone has forgotten theirs, run this with the same flags or
-environment as the server, which can stay running:
+sidebar). If someone has forgotten theirs, an admin can create a reset link
+from the Admin page, or run this with the same flags or environment as the
+server, which can stay running:
 
 ```sh
 splitty reset-password someone@example.com

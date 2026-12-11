@@ -44,6 +44,7 @@ type Server struct {
 	ActivityH *activity.Handler
 	Render    *render.Renderer
 	ReceiptH  *receipt.Handlers
+	Driver    string // database backend in use, shown to admins
 }
 
 // Handler builds the fully-wired http.Handler for the app.
@@ -127,6 +128,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /friends/{id}/invite/revoke", authed(http.HandlerFunc(s.friendInviteRevoke)))
 	mux.Handle("GET /activity", authed(s.ActivityH))
 	mux.Handle("GET /add", authed(http.HandlerFunc(s.addExpense)))
+
+	admin := func(h http.HandlerFunc) http.Handler { return authed(auth.RequireAdmin(h)) }
+	mux.Handle("GET /admin", admin(s.adminPage))
+	mux.Handle("POST /admin/users/{id}/{action}", admin(s.adminAction))
 	mux.Handle("POST /receipts", authed(http.HandlerFunc(s.ReceiptH.Upload)))
 	mux.Handle("POST /receipts/{file}/analyze", authed(http.HandlerFunc(s.ReceiptH.Analyze)))
 	mux.Handle("GET /receipts/{file}", authed(http.HandlerFunc(s.ReceiptH.Serve)))

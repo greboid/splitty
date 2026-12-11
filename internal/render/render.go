@@ -44,6 +44,7 @@ type Nav struct {
 	Groups     []NavGroup
 	Friends    []NavFriend
 	NotFriends []string // labels of people to suggest when adding a friend
+	IsAdmin    bool     // shows the admin link
 }
 
 // navCtxKey is the context key under which the nav middleware attaches the
@@ -186,7 +187,7 @@ func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
 		c.FlashKind = "ok"
 	}
 	if token := req.URL.Query().Get("invite"); inviteTokenRe.MatchString(token) {
-		c.InviteLink = baseURL(req) + "/invite/" + token
+		c.InviteLink = BaseURL(req) + "/invite/" + token
 	}
 	c.UndoDelete, _ = strconv.ParseInt(req.URL.Query().Get("undo"), 10, 64)
 	return c
@@ -215,8 +216,8 @@ func RedirectInvite(w http.ResponseWriter, r *http.Request, path, email, token s
 	http.Redirect(w, r, path+"?"+q.Encode(), http.StatusSeeOther)
 }
 
-// baseURL reconstructs the scheme+host the browser used.
-func baseURL(r *http.Request) string {
+// BaseURL is the site's address as the browser reached it.
+func BaseURL(r *http.Request) string {
 	scheme := "https"
 	if r.TLS == nil {
 		scheme = "http"
