@@ -178,7 +178,7 @@ func run(cfg *config.Config) error {
 		if err != nil {
 			return err
 		}
-		activityStore.OnAppend = pushService.Notify
+		activityStore.Subscribe(pushService.Notify)
 		r.PushEnabled = true
 		slog.Info("push notifications enabled", "topic", cfg.APNsTopic, "environment", cfg.APNsEnvironment)
 	}

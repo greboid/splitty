@@ -1,15 +1,11 @@
 package server
 
 import (
-	"cmp"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
-	"strings"
 
 	"github.com/greboid/splitty/internal/auth"
-	"github.com/greboid/splitty/internal/balance"
 	"github.com/greboid/splitty/internal/expense"
 	"github.com/greboid/splitty/internal/group"
 	"github.com/greboid/splitty/internal/render"
@@ -23,24 +19,10 @@ type dashboardPage struct {
 	Net     int64
 	YouOwe  int64
 	OwedYou int64
-	People  []*personBalance
+	People  []*group.PersonBalance
 	AddTo   []addTarget
 	Drafts  []draftSummary
 	Recent  []expense.Recent
-}
-
-// personBalance nets one person's debts across every ledger shared with them.
-type personBalance struct {
-	Name    string
-	Net     int64
-	Ledgers []ledgerBalance
-}
-
-type ledgerBalance struct {
-	Name      string
-	URL       string
-	SettleURL string
-	Net       int64
 }
 
 type addTarget struct {
@@ -67,98 +49,29 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) buildDashboard(u *user.User) (*dashboardPage, error) {
-	page := &dashboardPage{}
-	people := map[int64]*personBalance{}
-
-	// addLedger folds one ledger into the per-person balances, using the same
-	// simplified debts its own page suggests settling.
-	addLedger := func(groupID int64, label string, names map[int64]string) error {
-		rows, err := s.Expenses.BalanceRows(groupID)
-		if err != nil {
-			return err
-		}
-		net := map[int64]int64{}
-		for _, br := range rows {
-			net[br.UserID] += br.Paid - br.Owed
-		}
-		for _, d := range balance.SimplifyNets(net) {
-			other, amount := d.From, d.Amount
-			switch u.ID {
-			case d.To:
-			case d.From:
-				other, amount = d.To, -d.Amount
-			default:
-				continue
-			}
-			p := people[other]
-			if p == nil {
-				p = &personBalance{Name: names[other]}
-				people[other] = p
-			}
-			p.Net += amount
-			p.Ledgers = append(p.Ledgers, ledgerBalance{
-				Name: label, URL: fmt.Sprintf("/groups/%d", groupID),
-				SettleURL: group.SettleURL(groupID, d), Net: amount,
-			})
-		}
-		return nil
-	}
-
-	groups, err := s.Groups.ForUser(u.ID)
+	sum, err := s.groupService().Balances(u.ID)
 	if err != nil {
 		return nil, err
 	}
-	for _, g := range groups {
-		members, err := s.Expenses.People(g.ID)
-		if err != nil {
-			return nil, err
-		}
-		names := map[int64]string{}
-		for _, m := range members {
-			names[m.ID] = m.Name
-		}
-		if err := addLedger(g.ID, g.Name, names); err != nil {
-			return nil, err
-		}
-	}
-
-	friends, err := s.Groups.Friends(u.ID)
-	if err != nil {
-		return nil, err
-	}
-	page.Empty = len(groups) == 0 && len(friends) == 0
-	for _, f := range friends {
-		g, err := s.Groups.DirectBetween(u.ID, f.ID)
-		if err != nil {
-			return nil, err
-		}
-		if err := addLedger(g.ID, "Between you", map[int64]string{f.ID: f.Name}); err != nil {
-			return nil, err
-		}
+	page := &dashboardPage{
+		Empty:   sum.Ledgers == 0,
+		Net:     sum.Net,
+		YouOwe:  sum.YouOwe,
+		OwedYou: sum.OwedYou,
+		People:  sum.People,
 	}
 	if page.AddTo, err = s.addTargets(u); err != nil {
 		return nil, err
 	}
-
-	for _, p := range people {
-		page.People = append(page.People, p)
-		page.Net += p.Net
-		if p.Net < 0 {
-			page.YouOwe -= p.Net
-		} else {
-			page.OwedYou += p.Net
-		}
-	}
-	slices.SortFunc(page.People, func(a, b *personBalance) int {
-		return cmp.Or(cmp.Compare(max(b.Net, -b.Net), max(a.Net, -a.Net)),
-			strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
-	})
-
 	if page.Drafts, err = s.draftSummaries(u.ID); err != nil {
 		return nil, err
 	}
 	page.Recent, err = s.Expenses.RecentForUser(u.ID, 8)
 	return page, err
+}
+
+func (s *Server) groupService() *group.Service {
+	return &group.Service{Store: s.Groups, Expenses: s.Expenses, Activity: s.Activity, Symbol: s.Render.Symbol()}
 }
 
 func (s *Server) draftSummaries(userID int64) ([]draftSummary, error) {

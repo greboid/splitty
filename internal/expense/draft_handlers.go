@@ -20,8 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/greboid/splitty/internal/activity"
-	"github.com/greboid/splitty/internal/money"
 	"github.com/greboid/splitty/internal/render"
 )
 
@@ -211,15 +209,30 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := ParseExpenseForm(r.PostForm, memberIDs)
-	e, errMsg := h.buildExpense(&form, memberIDs, d.GroupID, u.ID)
-	archived, err := h.Store.Archived(d.GroupID)
-	if err != nil {
-		slog.Error("archived check", "error", err)
+	in, errMsg := form.ToInput(memberIDs)
+	svc := h.service()
+	var e *Expense
+	var err error
+	if errMsg == "" {
+		e, err = svc.Add(u, d.GroupID, in)
+	} else {
+		// An archived group's message wins over form problems.
+		err = svc.CanAdd(u, d.GroupID)
+	}
+	var invalidErr *InvalidError
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrArchived):
+		errMsg = err.Error()
+	case errors.As(err, &invalidErr):
+		errMsg = invalidErr.Msg
+	case errors.Is(err, ErrNoAccess):
+		notFound(w, r, h.Render)
+		return
+	default:
+		slog.Error("add expense", "error", err)
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
-	}
-	if archived {
-		errMsg = "This group has been archived. Unarchive it to add expenses."
 	}
 	if errMsg != "" {
 		if err := h.saveDraftForm(d.ID, r.PostForm); err != nil {
@@ -234,13 +247,6 @@ func (h *Handlers) SubmitDraft(w http.ResponseWriter, r *http.Request) {
 		h.Render.Render(w, http.StatusUnprocessableEntity, "expense-form.html", page)
 		return
 	}
-	if err := h.Store.Insert(e); err != nil {
-		slog.Error("insert expense", "error", err)
-		http.Error(w, "database error", http.StatusInternalServerError)
-		return
-	}
-	h.Activity.Append(d.GroupID, e.ID, u.ID, activity.ExpenseAdded,
-		fmt.Sprintf("%s added “%s” (%s)", u.Name, e.Description, money.Format(e.Total(), h.common(r, u).Symbol)))
 	if err := h.Store.DeleteDraft(d.ID); err != nil {
 		slog.Error("delete draft", "error", err)
 	}

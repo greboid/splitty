@@ -163,82 +163,19 @@ func (h *Handlers) memberOr404(w http.ResponseWriter, r *http.Request, groupID i
 
 // buildExpense validates the form and assembles a share-complete Expense.
 func (h *Handlers) buildExpense(form *ExpenseForm, memberIDs []int64, groupID, createdBy int64) (*Expense, string) {
-	in, msg := form.ToSplitInput(memberIDs)
+	in, msg := form.ToInput(memberIDs)
 	if msg != "" {
 		return nil, msg
 	}
-	owed, err := in.ComputeOwed()
+	e, err := Build(in, groupID, createdBy)
 	if err != nil {
 		return nil, err.Error()
 	}
-	e := &Expense{
-		GroupID:     groupID,
-		Description: form.Description,
-		Notes:       form.Notes,
-		Category:    form.Category,
-		Date:        form.Date,
-		SplitMode:   form.Mode,
-		ReceiptFile: form.ReceiptFile,
-		CreatedBy:   createdBy,
-	}
-	if !ValidReceiptFile(e.ReceiptFile) {
-		e.ReceiptFile = ""
-	}
-
-	// One share row per participant carrying both sides: a payer who is
-	// also an ower must keep their owed amount (Σ paid == Σ owed).
-	shares := map[int64]*Share{}
-	shareFor := func(uid int64) *Share {
-		sh, ok := shares[uid]
-		if !ok {
-			sh = &Share{UserID: uid}
-			shares[uid] = sh
-		}
-		return sh
-	}
-	for _, p := range in.Payers {
-		shareFor(p.UserID).Paid = p.Amount
-	}
-	for uid := range owed {
-		shareFor(uid).Owed = owed[uid]
-	}
-	// Weights cover people whose share rounded to zero, so that editing shows
-	// the split as it was entered.
-	switch form.Mode {
-	case SplitEven:
-		for _, uid := range in.Participants {
-			shareFor(uid).Weight = 1
-		}
-	case SplitPercent:
-		for uid, bp := range in.Percent {
-			if bp != 0 {
-				shareFor(uid).Weight = bp
-			}
-		}
-	case SplitShares:
-		for uid, n := range in.SharesWeight {
-			if n != 0 {
-				shareFor(uid).Weight = n
-			}
-		}
-	}
-	ids := make([]int64, 0, len(shares))
-	for uid := range shares {
-		ids = append(ids, uid)
-	}
-	sortInt64s(ids)
-	for _, uid := range ids {
-		e.Shares = append(e.Shares, *shares[uid])
-	}
-
-	for _, it := range form.Items {
-		assignees, err := it.assignees(memberIDs)
-		if err != nil {
-			return nil, err.Error()
-		}
-		e.Items = append(e.Items, Item{Description: it.Description, Amount: it.amountValue(), Assignees: assignees})
-	}
 	return e, ""
+}
+
+func (h *Handlers) service() *Service {
+	return &Service{Store: h.Store, Activity: h.Activity, Symbol: h.Render.Symbol()}
 }
 
 // Edit serves GET/POST /expenses/{id}/edit.

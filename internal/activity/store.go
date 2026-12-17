@@ -34,20 +34,30 @@ type Entry struct {
 	CreatedAt time.Time
 }
 
+// Subscriber is told about every new entry. It must not block.
+type Subscriber func(groupID, expenseID, actorID int64, typ, detail string)
+
 type Store struct {
-	DB *sql.DB
-	// OnAppend, if set, is told about every new entry. It must not block.
-	OnAppend func(groupID, expenseID, actorID int64, typ, detail string)
+	DB          *sql.DB
+	subscribers []Subscriber
 }
 
 func NewStore(db *sql.DB) *Store { return &Store{DB: db} }
+
+// Subscribe adds fn to the subscribers. Call it before the store is in use:
+// it isn't safe to run alongside Append.
+func (s *Store) Subscribe(fn Subscriber) {
+	s.subscribers = append(s.subscribers, fn)
+}
 
 // Append records a feed entry. groupID/expenseID/actorID of 0 mean "unset".
 func (s *Store) Append(groupID, expenseID, actorID int64, typ, detail string) error {
 	_, err := s.DB.Exec(`INSERT INTO activity (group_id, expense_id, actor_id, type, detail) VALUES (?, ?, ?, ?, ?)`,
 		nullID(groupID), nullID(expenseID), nullID(actorID), typ, detail)
-	if err == nil && s.OnAppend != nil {
-		s.OnAppend(groupID, expenseID, actorID, typ, detail)
+	if err == nil {
+		for _, fn := range s.subscribers {
+			fn(groupID, expenseID, actorID, typ, detail)
+		}
 	}
 	return err
 }

@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/greboid/splitty/internal/activity"
 	"github.com/greboid/splitty/internal/auth"
@@ -500,73 +499,34 @@ func (h *Handlers) Settle(w http.ResponseWriter, r *http.Request) {
 		h.notFound(w, r)
 		return
 	}
-	g, err := h.Store.ByID(id)
-	if err != nil {
-		h.notFound(w, r)
-		return
-	}
-	if ok, _ := h.Store.IsMember(g.ID, u.ID); !ok {
-		h.notFound(w, r)
-		return
-	}
 
 	fromID, err1 := strconv.ParseInt(r.PostFormValue("from"), 10, 64)
 	toID, err2 := strconv.ParseInt(r.PostFormValue("to"), 10, 64)
 	amount, err3 := money.Parse(r.PostFormValue("amount"))
-	if err1 != nil || err2 != nil || err3 != nil || amount <= 0 {
-		redirectFlash(w, r, groupURL(g.ID), "Choose who paid, who received, and a positive amount.", "error")
-		return
+	if err1 != nil || err2 != nil || err3 != nil {
+		// Out of range for RecordPayment, so the group checks still run first.
+		amount = 0
 	}
-	if fromID == toID {
-		redirectFlash(w, r, groupURL(g.ID), "The payer and the recipient must be different people.", "error")
-		return
-	}
-	people, err := h.Expenses.People(g.ID)
-	if err != nil {
-		slog.Error("group people", "error", err)
+	_, err = h.service().RecordPayment(u, id, Payment{
+		From: fromID, To: toID, Amount: amount,
+		Date: r.PostFormValue("date"), Notes: r.PostFormValue("notes"),
+	})
+	var invalidErr *InvalidError
+	switch {
+	case err == nil:
+		redirectFlash(w, r, groupURL(id), "Payment recorded.", "ok")
+	case errors.Is(err, ErrNoAccess):
+		h.notFound(w, r)
+	case errors.As(err, &invalidErr):
+		redirectFlash(w, r, groupURL(id), invalidErr.Msg, "error")
+	default:
+		slog.Error("record payment", "error", err)
 		http.Error(w, "database error", http.StatusInternalServerError)
-		return
 	}
-	names := nameMap(people)
-	if _, ok := names[fromID]; !ok {
-		redirectFlash(w, r, groupURL(g.ID), "The payer must be a group member.", "error")
-		return
-	}
-	if _, ok := names[toID]; !ok {
-		redirectFlash(w, r, groupURL(g.ID), "The recipient must be a group member.", "error")
-		return
-	}
+}
 
-	date := strings.TrimSpace(r.PostFormValue("date"))
-	if date == "" {
-		date = time.Now().Format("2006-01-02")
-	} else if _, err := time.Parse("2006-01-02", date); err != nil {
-		redirectFlash(w, r, groupURL(g.ID), "The date must be in YYYY-MM-DD format.", "error")
-		return
-	}
-
-	e := &expense.Expense{
-		GroupID:     g.ID,
-		Description: expense.PaymentDescription(names[fromID], names[toID]),
-		Category:    "payment",
-		Date:        date,
-		Notes:       strings.TrimSpace(r.PostFormValue("notes")),
-		IsPayment:   true,
-		SplitMode:   expense.SplitEven,
-		CreatedBy:   u.ID,
-		Shares: []expense.Share{
-			{UserID: fromID, Paid: amount},
-			{UserID: toID, Owed: amount},
-		},
-	}
-	if err := h.Expenses.Insert(e); err != nil {
-		slog.Error("insert payment", "error", err)
-		http.Error(w, "database error", http.StatusInternalServerError)
-		return
-	}
-	h.Activity.Append(g.ID, e.ID, u.ID, activity.PaymentAdded,
-		fmt.Sprintf("%s paid %s %s", names[fromID], names[toID], money.Format(amount, h.common(r, u).Symbol)))
-	redirectFlash(w, r, groupURL(g.ID), "Payment recorded.", "ok")
+func (h *Handlers) service() *Service {
+	return &Service{Store: h.Store, Expenses: h.Expenses, Activity: h.Activity, Symbol: h.Render.Symbol()}
 }
 
 func (h *Handlers) notFound(w http.ResponseWriter, r *http.Request) {

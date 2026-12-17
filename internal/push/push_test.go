@@ -220,7 +220,7 @@ func TestNotifyFromActivity(t *testing.T) {
 	db := seed(t)
 	s, _, got := newService(t, db, nil)
 	store := activity.NewStore(db)
-	store.OnAppend = s.Notify
+	store.Subscribe(s.Notify)
 	if err := store.Append(1, 0, 1, activity.GroupChanged, "alice renamed it"); err != nil {
 		t.Fatal(err)
 	}

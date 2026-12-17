@@ -163,6 +163,9 @@ func New(fsys fs.FS, currency, symbol string, scanEnabled bool, assetVersion, ve
 	return r, nil
 }
 
+// Symbol is the install-wide currency symbol.
+func (r *Renderer) Symbol() string { return r.symbol }
+
 // CommonFrom builds the common template fields for a request. currentUser is
 // nil on anonymous pages (login, setup, invite).
 func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
