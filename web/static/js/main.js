@@ -13,6 +13,15 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// The device supplies its push token here. Sending it with every page
+// keeps it tied to the current session, which is what notifications follow.
+const native = window.webkit?.messageHandlers?.splitty;
+if (native && 'push' in document.documentElement.dataset) {
+  native.postMessage('pushToken')
+    .then((token) => token && fetch('/devices', { method: 'POST', body: new URLSearchParams({ token }) }))
+    .catch((err) => console.error('registering for notifications failed', err));
+}
+
 const forms = document.querySelectorAll('form.js-confirm[data-confirm]');
 
 // Mobile drawer: the sidebar slides in behind the Menu button.

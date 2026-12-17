@@ -24,6 +24,12 @@ type Config struct {
 	ReceiptAPIWorkflow string
 	ReceiptAPIArgs     string
 
+	APNsKey         string
+	APNsKeyID       string
+	APNsTeamID      string
+	APNsTopic       string
+	APNsEnvironment string
+
 	SessionLifetime time.Duration
 	InviteLifetime  time.Duration
 
@@ -48,6 +54,12 @@ func Register(fs *flag.FlagSet) *Config {
 	fs.StringVar(&c.ReceiptAPIFormat, "receipt-api-format", "", "Receipt API protocol: \"openai\" (default), \"anthropic\", \"gwtype1\", \"gwtype2\" or \"gwtype3\" (workflow gateways); empty auto-detects Anthropic from the URL")
 	fs.StringVar(&c.ReceiptAPIWorkflow, "receipt-api-workflow", "", "Workflow executed on the gwtype2 (name or UUID) or gwtype3 gateway")
 	fs.StringVar(&c.ReceiptAPIArgs, "receipt-api-args", "", "JSON object sent as the workflow args to the gwtype2/gwtype3 gateway (default \"{}\")")
+
+	fs.StringVar(&c.APNsKey, "apns-key", "", "APNs auth key (.p8) used to send notifications to devices: the key itself or a file path (empty disables the feature)")
+	fs.StringVar(&c.APNsKeyID, "apns-key-id", "", "ID of the APNs auth key")
+	fs.StringVar(&c.APNsTeamID, "apns-team-id", "", "Apple developer team the APNs auth key belongs to")
+	fs.StringVar(&c.APNsTopic, "apns-topic", "", "Bundle ID of the app installed on devices")
+	fs.StringVar(&c.APNsEnvironment, "apns-environment", "development", "APNs environment the app is signed for: \"development\" (development-signed apps) or \"production\"")
 
 	fs.DurationVar(&c.SessionLifetime, "session-lifetime", 720*time.Hour, "How long login sessions last")
 	fs.DurationVar(&c.InviteLifetime, "invite-lifetime", 72*time.Hour, "How long invite links remain valid")

@@ -42,7 +42,8 @@ type app struct {
 	receipts *receipt.Store
 }
 
-func newApp(t *testing.T) *app {
+// newApp starts the full server; setup may change it first.
+func newApp(t *testing.T, setup ...func(*Server)) *app {
 	t.Helper()
 	db := testdb.Open(t)
 
@@ -75,6 +76,9 @@ func newApp(t *testing.T) *app {
 			Client: receipt.NewClient("http://127.0.0.1:1", "test", "test", receipt.FormatOpenAI)},
 		ActivityH: &activity.Handler{Store: activityStore, Render: r},
 		Render:    r,
+	}
+	for _, f := range setup {
+		f(s)
 	}
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)

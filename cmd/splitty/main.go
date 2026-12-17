@@ -26,6 +26,7 @@ import (
 	"github.com/greboid/splitty/internal/database"
 	"github.com/greboid/splitty/internal/expense"
 	"github.com/greboid/splitty/internal/group"
+	"github.com/greboid/splitty/internal/push"
 	"github.com/greboid/splitty/internal/receipt"
 	"github.com/greboid/splitty/internal/render"
 	"github.com/greboid/splitty/internal/server"
@@ -165,6 +166,23 @@ func run(cfg *config.Config) error {
 		receiptHandlers = &receipt.Handlers{Store: receipt.NewStore(db), Expenses: expenses}
 	}
 
+	var pushService *push.Service
+	if cfg.APNsKey != "" {
+		pushService, err = push.New(db, push.Config{
+			Key:         cfg.APNsKey,
+			KeyID:       cfg.APNsKeyID,
+			TeamID:      cfg.APNsTeamID,
+			Topic:       cfg.APNsTopic,
+			Environment: cfg.APNsEnvironment,
+		})
+		if err != nil {
+			return err
+		}
+		activityStore.OnAppend = pushService.Notify
+		r.PushEnabled = true
+		slog.Info("push notifications enabled", "topic", cfg.APNsTopic, "environment", cfg.APNsEnvironment)
+	}
+
 	srv := &server.Server{
 		Cfg:       *cfg,
 		Users:     users,
@@ -179,6 +197,7 @@ func run(cfg *config.Config) error {
 		ActivityH: activityHandlers,
 		Render:    r,
 		ReceiptH:  receiptHandlers,
+		Push:      pushService,
 		Driver:    driver,
 	}
 

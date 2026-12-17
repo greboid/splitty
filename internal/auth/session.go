@@ -137,6 +137,16 @@ func (s *SessionStore) Login(w http.ResponseWriter, userID int64) error {
 	return nil
 }
 
+// SessionHash identifies the request's session in the sessions table, or is
+// empty without one.
+func SessionHash(r *http.Request) string {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return ""
+	}
+	return HashToken(c.Value)
+}
+
 // Logout deletes the session row and clears the cookie.
 func (s *SessionStore) Logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {

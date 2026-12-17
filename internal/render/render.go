@@ -72,6 +72,7 @@ type Common struct {
 	UndoDelete  int64  // a just-deleted expense the flash offers to restore
 	// SecureCookies lets the sign-in pages warn that plain HTTP won't work.
 	SecureCookies bool
+	PushEnabled   bool   // asks the device to register for notifications
 	Nav           Nav    // sidebar lists; empty on anonymous pages
 	Version       string // VCS revision of the running binary; empty if unknown
 }
@@ -92,6 +93,7 @@ type localPage struct {
 // Renderer holds one compiled template set per page plus app-wide settings.
 type Renderer struct {
 	SecureCookies bool // set by main from -cookie-secure
+	PushEnabled   bool // set by main when APNs is configured
 
 	pages       map[string]*template.Template // never executed, so they can be cloned
 	mu          sync.Mutex
@@ -173,6 +175,7 @@ func (r *Renderer) CommonFrom(req *http.Request, currentUser *User) Common {
 		Version:     r.version,
 
 		SecureCookies: r.SecureCookies,
+		PushEnabled:   r.PushEnabled,
 	}
 	if currentUser != nil {
 		c.CurrentUser = *currentUser

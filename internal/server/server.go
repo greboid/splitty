@@ -24,6 +24,7 @@ import (
 	"github.com/greboid/splitty/internal/config"
 	"github.com/greboid/splitty/internal/expense"
 	"github.com/greboid/splitty/internal/group"
+	"github.com/greboid/splitty/internal/push"
 	"github.com/greboid/splitty/internal/receipt"
 	"github.com/greboid/splitty/internal/render"
 	"github.com/greboid/splitty/internal/user"
@@ -44,7 +45,8 @@ type Server struct {
 	ActivityH *activity.Handler
 	Render    *render.Renderer
 	ReceiptH  *receipt.Handlers
-	Driver    string // database backend in use, shown to admins
+	Push      *push.Service // nil when APNs isn't configured
+	Driver    string        // database backend in use, shown to admins
 }
 
 // Handler builds the fully-wired http.Handler for the app.
@@ -128,6 +130,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /friends/{id}/invite/revoke", authed(http.HandlerFunc(s.friendInviteRevoke)))
 	mux.Handle("GET /activity", authed(s.ActivityH))
 	mux.Handle("GET /add", authed(http.HandlerFunc(s.addExpense)))
+
+	if s.Push != nil {
+		mux.Handle("POST /devices", authed(http.HandlerFunc(s.Push.Register)))
+	}
 
 	admin := func(h http.HandlerFunc) http.Handler { return authed(auth.RequireAdmin(h)) }
 	mux.Handle("GET /admin", admin(s.adminPage))

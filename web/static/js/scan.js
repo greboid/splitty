@@ -8,6 +8,11 @@
 
 import { fetchJSON } from './util.js';
 
+// Defined before takeSharedReceipt is called, below.
+const SHARE_CACHE = 'splitty-share';
+const SHARED_RECEIPT = '/shared-receipt';
+const SHARE_MAX_AGE = 15 * 60 * 1000;
+
 const section = document.getElementById('scan-section');
 if (section) {
   const upload = document.getElementById('scan-upload');
@@ -107,11 +112,9 @@ if (section) {
 // A receipt image shared from another app, parked by the service worker
 // (sw.js). It is used once, and only if it was shared recently, so an
 // abandoned share doesn't turn up in a later expense.
-const SHARE_CACHE = 'splitty-share';
-const SHARED_RECEIPT = '/shared-receipt';
-const SHARE_MAX_AGE = 15 * 60 * 1000;
-
 async function takeSharedReceipt() {
+  const native = window.webkit?.messageHandlers?.splitty;
+  if (native) return takeNativeReceipt(native);
   if (!('caches' in window)) return null;
   try {
     const cache = await caches.open(SHARE_CACHE);
@@ -122,6 +125,18 @@ async function takeSharedReceipt() {
     const name = decodeURIComponent(res.headers.get('X-Filename') || 'receipt');
     const blob = await res.blob();
     return new File([blob], name, { type: blob.type });
+  } catch {
+    return null;
+  }
+}
+
+// The device supplies a shared image itself.
+async function takeNativeReceipt(native) {
+  try {
+    const shared = await native.postMessage('takeReceipt');
+    if (!shared) return null;
+    const bytes = Uint8Array.from(atob(shared.data), (c) => c.charCodeAt(0));
+    return new File([bytes], shared.name, { type: shared.type });
   } catch {
     return null;
   }

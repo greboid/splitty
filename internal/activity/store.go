@@ -34,7 +34,11 @@ type Entry struct {
 	CreatedAt time.Time
 }
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB *sql.DB
+	// OnAppend, if set, is told about every new entry. It must not block.
+	OnAppend func(groupID, expenseID, actorID int64, typ, detail string)
+}
 
 func NewStore(db *sql.DB) *Store { return &Store{DB: db} }
 
@@ -42,6 +46,9 @@ func NewStore(db *sql.DB) *Store { return &Store{DB: db} }
 func (s *Store) Append(groupID, expenseID, actorID int64, typ, detail string) error {
 	_, err := s.DB.Exec(`INSERT INTO activity (group_id, expense_id, actor_id, type, detail) VALUES (?, ?, ?, ?, ?)`,
 		nullID(groupID), nullID(expenseID), nullID(actorID), typ, detail)
+	if err == nil && s.OnAppend != nil {
+		s.OnAppend(groupID, expenseID, actorID, typ, detail)
+	}
 	return err
 }
 
