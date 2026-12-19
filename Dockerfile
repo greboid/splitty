@@ -6,7 +6,7 @@ COPY . /app
 RUN CGO_ENABLED=0 GOOS=linux go build -buildvcs=true -tags netgo,osusergo -a -trimpath -ldflags='-s -w -extldflags "-static" -buildid=' -o main ./cmd/splitty
 
 
-FROM alpine:3.25 AS secret-env
+FROM alpine:3.25.1 AS secret-env
 
 ARG SECRET_ENV_TAG="v0.2.0"
 
