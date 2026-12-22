@@ -1,4 +1,4 @@
-FROM git.mouse-lake.ts.net/containers/golang AS builder
+FROM git.mouse-lake.ts.net/containers/go:latest AS builder
 
 WORKDIR /app
 COPY . /app
